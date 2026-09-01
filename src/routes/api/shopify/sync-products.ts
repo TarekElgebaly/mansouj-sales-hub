@@ -192,6 +192,11 @@ export const Route = createFileRoute("/api/shopify/sync-products")({
           const headers = shopifyHeaders(config.accessToken);
           const url = new URL(`https://${domain}/admin/api/${apiVersion}/products.json`);
           url.searchParams.set("limit", "250");
+          // No `status` filter: Shopify 2025-07 also returns statuses outside
+          // active/archived/draft (e.g. "unlisted"), and passing an explicit
+          // status list silently drops those products. `published_status=any`
+          // keeps unpublished products in the response.
+          url.searchParams.set("published_status", "any");
 
           let pageUrl: string | null = url.toString();
           while (pageUrl) {

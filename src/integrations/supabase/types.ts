@@ -720,32 +720,50 @@ export type Database = {
       shopify_inventory_levels: {
         Row: {
           available: number | null
+          available_quantity: number | null
+          committed_quantity: number | null
           created_at: string
           id: string
+          incoming_quantity: number | null
           inventory_item_id: string
+          on_hand: number | null
+          on_hand_quantity: number | null
           raw: Json
           shopify_location_id: string
           shopify_updated_at: string | null
+          unavailable_quantity: number | null
           updated_at: string
         }
         Insert: {
           available?: number | null
+          available_quantity?: number | null
+          committed_quantity?: number | null
           created_at?: string
           id?: string
+          incoming_quantity?: number | null
           inventory_item_id: string
+          on_hand?: number | null
+          on_hand_quantity?: number | null
           raw?: Json
           shopify_location_id: string
           shopify_updated_at?: string | null
+          unavailable_quantity?: number | null
           updated_at?: string
         }
         Update: {
           available?: number | null
+          available_quantity?: number | null
+          committed_quantity?: number | null
           created_at?: string
           id?: string
+          incoming_quantity?: number | null
           inventory_item_id?: string
+          on_hand?: number | null
+          on_hand_quantity?: number | null
           raw?: Json
           shopify_location_id?: string
           shopify_updated_at?: string | null
+          unavailable_quantity?: number | null
           updated_at?: string
         }
         Relationships: [
