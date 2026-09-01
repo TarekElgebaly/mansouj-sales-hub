@@ -630,6 +630,10 @@ function InventoryPage() {
       const token = sess.session?.access_token;
       if (!token) throw new Error("Please sign in again.");
       const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+      toast.info("Syncing products & variants from Shopify…");
+      const r0 = await fetch("/api/shopify/sync-products", { method: "POST", headers });
+      const j0 = await r0.json().catch(() => ({}));
+      if (!r0.ok) throw new Error(j0.error ?? "Product sync failed.");
       toast.info("Syncing inventory & costs from Shopify…");
       const r1 = await fetch("/api/shopify/sync-inventory-cost", { method: "POST", headers });
       const j1 = await r1.json().catch(() => ({}));
@@ -764,6 +768,7 @@ function InventoryPage() {
               <SelectItem value="active">Active</SelectItem>
               <SelectItem value="draft">Draft</SelectItem>
               <SelectItem value="archived">Archived</SelectItem>
+              <SelectItem value="unlisted">Unlisted</SelectItem>
             </SelectContent>
           </Select>
         </div>
