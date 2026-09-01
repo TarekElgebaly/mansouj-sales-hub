@@ -488,29 +488,6 @@ export function OrdersProfitTab() {
         </CardContent>
       </Card>
 
-      {scope.mode === "collected_date" && (
-        <Card className="mt-4">
-          <CardContent className="p-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-4">
-              <div>
-                <div className="text-xs text-muted-foreground">Collected Orders</div>
-                <div className="font-medium">{rows.length}</div>
-              </div>
-              <Summary label="Total Collected Value" value={totals.selling} />
-              <Summary label="Items Cost (COGS)" value={totals.cost} />
-              <Summary label="Shipping Cost" value={totals.shipping} />
-              <Summary label="Packaging Cost" value={totals.packaging} />
-              <Summary label="Kashier Fees" value={totals.kashierFees} />
-              <Summary label="Gross Profit" value={totals.gross} accent />
-              <Summary label="Order Net Profit" value={totals.net} accent />
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Collected Date reporting is available for orders with a recorded collection timestamp. Historical orders delivered before this feature existed are not included.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
       <Card className="mt-4">
         <CardContent className="p-0">
           {missingCostRows.length > 0 && (
