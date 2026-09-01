@@ -16,6 +16,7 @@ import { financeNullable, isCancelledOrder } from "@/lib/order-finance";
 import { cn } from "@/lib/utils";
 import { OrderDetail } from "@/components/order-detail";
 import { usePeriod } from "./period-filter";
+import { collectedDateInScope } from "@/lib/date-scope";
 import { useUser } from "@/hooks/use-user";
 import { saveOrderCosts } from "@/lib/order-costs";
 import { ProductThumb } from "@/components/product-thumb";
@@ -325,7 +326,7 @@ function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boo
 }
 
 export function OrdersProfitTab() {
-  const { from, to, label } = usePeriod();
+  const { scope, from, to, label } = usePeriod();
   const [orderStatus, setOrderStatus] = useState<string>("all");
   const [city, setCity] = useState<string>("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -336,11 +337,18 @@ export function OrdersProfitTab() {
 
   const qc = useQueryClient();
   const { data: orders } = useQuery({
-    queryKey: ["orders-finance", from, to],
-    queryFn: async () => (await supabase.from("orders").select("*")
-      .gte("order_date", from).lte("order_date", to)
-      .order("order_date", { ascending: false })
-      .order("created_at", { ascending: false })).data ?? [],
+    queryKey: ["orders-finance", scope.mode, from, to],
+    queryFn: async () => {
+      if (scope.mode === "collected_date") {
+        return (await supabase.from("orders").select("*")
+          .not("collected_at", "is", null)
+          .order("collected_at", { ascending: false })).data ?? [];
+      }
+      return (await supabase.from("orders").select("*")
+        .gte("order_date", from).lte("order_date", to)
+        .order("order_date", { ascending: false })
+        .order("created_at", { ascending: false })).data ?? [];
+    },
   });
 
   const orderIds = useMemo(() => (orders ?? []).map((o) => o.id), [orders]);
@@ -385,6 +393,7 @@ export function OrdersProfitTab() {
     }
 
     return (orders ?? [])
+      .filter((o) => scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
       .filter((o) => orderStatus === "all" || o.order_status === orderStatus)
       .filter((o) => city === "all" || o.city === city)
       .map((o) => {
@@ -427,7 +436,7 @@ export function OrdersProfitTab() {
           net,
         };
       });
-  }, [orders, financeItems, orderStatus, city]);
+  }, [orders, financeItems, orderStatus, city, scope]);
 
   const totals = useMemo(() => {
     const t = { selling: 0, cost: 0, gross: 0, shipping: 0, packaging: 0, kashierFees: 0, net: 0 };
@@ -478,6 +487,29 @@ export function OrdersProfitTab() {
           <div className="ml-auto text-sm text-muted-foreground">{rows.length} orders</div>
         </CardContent>
       </Card>
+
+      {scope.mode === "collected_date" && (
+        <Card className="mt-4">
+          <CardContent className="p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-4">
+              <div>
+                <div className="text-xs text-muted-foreground">Collected Orders</div>
+                <div className="font-medium">{rows.length}</div>
+              </div>
+              <Summary label="Total Collected Value" value={totals.selling} />
+              <Summary label="Items Cost (COGS)" value={totals.cost} />
+              <Summary label="Shipping Cost" value={totals.shipping} />
+              <Summary label="Packaging Cost" value={totals.packaging} />
+              <Summary label="Kashier Fees" value={totals.kashierFees} />
+              <Summary label="Gross Profit" value={totals.gross} accent />
+              <Summary label="Order Net Profit" value={totals.net} accent />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Collected Date reporting is available for orders with a recorded collection timestamp. Historical orders delivered before this feature existed are not included.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="mt-4">
         <CardContent className="p-0">
