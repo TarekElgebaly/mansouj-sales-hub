@@ -542,6 +542,7 @@ export type Database = {
         Row: {
           area: string | null
           city: string | null
+          collected_at: string | null
           confirm_note: string | null
           confirmation_status: string
           created_at: string
@@ -576,6 +577,7 @@ export type Database = {
         Insert: {
           area?: string | null
           city?: string | null
+          collected_at?: string | null
           confirm_note?: string | null
           confirmation_status?: string
           created_at?: string
@@ -610,6 +612,7 @@ export type Database = {
         Update: {
           area?: string | null
           city?: string | null
+          collected_at?: string | null
           confirm_note?: string | null
           confirmation_status?: string
           created_at?: string
