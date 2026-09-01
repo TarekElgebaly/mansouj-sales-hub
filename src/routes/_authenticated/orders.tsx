@@ -24,7 +24,7 @@ import { OrderDetail } from "@/components/order-detail";
 import { saveOrderCosts } from "@/lib/order-costs";
 import { calculatePackagingCost } from "@/lib/packaging-cost";
 import { DateScopeFilter } from "@/components/date-scope-filter";
-import { createDefaultDateScope, dateInScope, getDateScopeRange } from "@/lib/date-scope";
+import { collectedDateInScope, createDefaultDateScope, dateInScope, getDateScopeRange } from "@/lib/date-scope";
 import { calculateKashierFees } from "@/lib/kashier-fees";
 
 type SyncResult = {
@@ -207,7 +207,9 @@ function OrdersPage() {
         const orderSkus = items?.filter((i) => i.order_id === o.id).map((i) => i.sku.toLowerCase()) ?? [];
         if (!orderSkus.some((s) => s.includes(q))) return false;
       }
-      if (!dateInScope(o.order_date, dateScope)) return false;
+      if (dateScope.mode === "collected_date") {
+        if (!collectedDateInScope(o.collected_at, dateScope)) return false;
+      } else if (!dateInScope(o.order_date, dateScope)) return false;
       if (city !== "all" && o.city !== city) return false;
       if (confStatus !== "all" && o.confirmation_status !== confStatus) return false;
       if (orderStatus !== "all" && o.order_status !== orderStatus) return false;
@@ -217,6 +219,13 @@ function OrdersPage() {
   }, [orders, items, search, city, confStatus, orderStatus, shipping, dateScope]);
 
   const dateScopeLabel = useMemo(() => getDateScopeRange(dateScope).label, [dateScope]);
+  const collectedTotal = useMemo(
+    () =>
+      dateScope.mode === "collected_date"
+        ? filtered.reduce((sum, o) => sum + Number(o.total_selling_price ?? 0), 0)
+        : null,
+    [dateScope.mode, filtered],
+  );
 
   const toggleAll = () => {
     if (selected.size === filtered.length) setSelected(new Set());
@@ -228,11 +237,35 @@ function OrdersPage() {
 
   const bulkStatus = async (status: string) => {
     if (!selected.size) return;
-    const { error } = await supabase
-      .from("orders")
-      .update({ order_status: status as any, delivered: status === "Delivered" })
-      .in("id", [...selected]);
-    if (error) return toast.error(error.message);
+    if (status === "Delivered") {
+      const selectedIds = [...selected];
+      const becomingDelivered = selectedIds.filter(
+        (id) => orders?.find((o) => o.id === id)?.order_status !== "Delivered",
+      );
+      const alreadyDelivered = selectedIds.filter(
+        (id) => orders?.find((o) => o.id === id)?.order_status === "Delivered",
+      );
+      if (becomingDelivered.length) {
+        const { error } = await supabase
+          .from("orders")
+          .update({ order_status: "Delivered", delivered: true, collected_at: new Date().toISOString() })
+          .in("id", becomingDelivered);
+        if (error) return toast.error(error.message);
+      }
+      if (alreadyDelivered.length) {
+        const { error } = await supabase
+          .from("orders")
+          .update({ order_status: "Delivered", delivered: true })
+          .in("id", alreadyDelivered);
+        if (error) return toast.error(error.message);
+      }
+    } else {
+      const { error } = await supabase
+        .from("orders")
+        .update({ order_status: status as any, delivered: status === "Delivered" })
+        .in("id", [...selected]);
+      if (error) return toast.error(error.message);
+    }
     toast.success(`Updated ${selected.size} orders`);
     setSelected(new Set());
     qc.invalidateQueries({ queryKey: ["orders"] });
@@ -383,6 +416,12 @@ function OrdersPage() {
             </div>
           )}
           <div className="ml-auto text-xs text-muted-foreground">{dateScopeLabel} · {filtered.length} orders</div>
+          {dateScope.mode === "collected_date" && (
+            <div className="w-full flex items-center gap-4 text-xs text-muted-foreground">
+              <span>Collected Orders: {filtered.length}</span>
+              <span>Total Collected Value: {egp(collectedTotal ?? 0)}</span>
+            </div>
+          )}
         </CardContent>
       </Card>
 

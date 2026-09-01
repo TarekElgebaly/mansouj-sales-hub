@@ -26,6 +26,7 @@ export function DateScopeFilter({
             <SelectItem value="single_month">Single Month</SelectItem>
             <SelectItem value="custom_range">Custom Date Range</SelectItem>
             <SelectItem value="multi_month">Multi-Month Range</SelectItem>
+            <SelectItem value="collected_date">Collected Date</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -58,6 +59,29 @@ export function DateScopeFilter({
       )}
 
       {value.mode === "custom_range" && (
+        <>
+          <div>
+            <Label className="text-xs">Start Date</Label>
+            <Input
+              type="date"
+              className="h-9 w-40"
+              value={value.startDate}
+              onChange={(event) => update({ startDate: event.target.value })}
+            />
+          </div>
+          <div>
+            <Label className="text-xs">End Date</Label>
+            <Input
+              type="date"
+              className="h-9 w-40"
+              value={value.endDate}
+              onChange={(event) => update({ endDate: event.target.value })}
+            />
+          </div>
+        </>
+      )}
+
+      {value.mode === "collected_date" && (
         <>
           <div>
             <Label className="text-xs">Start Date</Label>

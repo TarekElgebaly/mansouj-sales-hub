@@ -1,4 +1,4 @@
-export type DateScopeMode = "single_month" | "custom_range" | "multi_month";
+export type DateScopeMode = "single_month" | "custom_range" | "multi_month" | "collected_date";
 
 export type DateScopeState = {
   mode: DateScopeMode;
@@ -74,6 +74,13 @@ export function getDateScopeRange(scope: DateScopeState) {
     return { ...ordered, label: `${ordered.from} to ${ordered.to}` };
   }
 
+  if (scope.mode === "collected_date") {
+    const from = scope.startDate || createDefaultDateScope().startDate;
+    const to = scope.endDate || from;
+    const ordered = from <= to ? { from, to } : { from: to, to: from };
+    return { ...ordered, label: `Collected: ${ordered.from} to ${ordered.to}` };
+  }
+
   if (scope.mode === "multi_month") {
     const startYear = Number(scope.startYear);
     const startMonth = Number(scope.startMonth);
@@ -108,6 +115,14 @@ export function getDateScopeRange(scope: DateScopeState) {
 export function dateInScope(date: string | null | undefined, scope: DateScopeState) {
   if (!date) return false;
   const value = date.slice(0, 10);
+  const { from, to } = getDateScopeRange(scope);
+  return value >= from && value <= to;
+}
+
+export function collectedDateInScope(collectedAt: string | null | undefined, scope: DateScopeState) {
+  if (!collectedAt) return false;
+  const cairo = new Date(new Date(collectedAt).getTime() + 3 * 60 * 60 * 1000);
+  const value = cairo.toISOString().slice(0, 10);
   const { from, to } = getDateScopeRange(scope);
   return value >= from && value <= to;
 }

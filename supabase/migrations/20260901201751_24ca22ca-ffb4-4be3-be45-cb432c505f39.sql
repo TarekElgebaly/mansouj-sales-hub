@@ -1,0 +1,1 @@
+ALTER TABLE public.orders ADD COLUMN collected_at TIMESTAMPTZ NULL;

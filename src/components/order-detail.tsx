@@ -56,6 +56,7 @@ export function OrderDetail({
       shipping !== Number(order.shipping_cost ?? 0) ||
       packaging !== Number(order.packaging_cost ?? 0);
 
+    const becameDelivered = status === "Delivered" && order.order_status !== "Delivered";
     try {
       if (statusChanged) {
         const { error } = await supabase.from("orders").update({
@@ -63,6 +64,7 @@ export function OrderDetail({
           order_status: status,
           delivered: status === "Delivered",
           internal_notes: note,
+          ...(becameDelivered ? { collected_at: new Date().toISOString() } : {}),
         }).eq("id", order.id);
         if (error) throw error;
 
