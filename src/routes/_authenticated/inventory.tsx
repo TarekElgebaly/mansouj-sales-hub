@@ -768,6 +768,7 @@ function InventoryPage() {
               <SelectItem value="active">Active</SelectItem>
               <SelectItem value="draft">Draft</SelectItem>
               <SelectItem value="archived">Archived</SelectItem>
+              <SelectItem value="unlisted">Unlisted</SelectItem>
             </SelectContent>
           </Select>
         </div>
