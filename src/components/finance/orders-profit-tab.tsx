@@ -436,7 +436,7 @@ export function OrdersProfitTab() {
           net,
         };
       });
-  }, [orders, financeItems, orderStatus, city]);
+  }, [orders, financeItems, orderStatus, city, scope]);
 
   const totals = useMemo(() => {
     const t = { selling: 0, cost: 0, gross: 0, shipping: 0, packaging: 0, kashierFees: 0, net: 0 };
