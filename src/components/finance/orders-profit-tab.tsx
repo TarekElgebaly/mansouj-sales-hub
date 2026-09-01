@@ -393,6 +393,7 @@ export function OrdersProfitTab() {
     }
 
     return (orders ?? [])
+      .filter((o) => scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
       .filter((o) => orderStatus === "all" || o.order_status === orderStatus)
       .filter((o) => city === "all" || o.city === city)
       .map((o) => {
