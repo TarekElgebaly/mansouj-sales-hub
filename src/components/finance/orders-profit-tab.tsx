@@ -16,6 +16,7 @@ import { financeNullable, isCancelledOrder } from "@/lib/order-finance";
 import { cn } from "@/lib/utils";
 import { OrderDetail } from "@/components/order-detail";
 import { usePeriod } from "./period-filter";
+import { collectedDateInScope } from "@/lib/date-scope";
 import { useUser } from "@/hooks/use-user";
 import { saveOrderCosts } from "@/lib/order-costs";
 import { ProductThumb } from "@/components/product-thumb";
