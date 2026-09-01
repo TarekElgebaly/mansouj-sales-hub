@@ -326,7 +326,7 @@ function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boo
 }
 
 export function OrdersProfitTab() {
-  const { from, to, label } = usePeriod();
+  const { scope, from, to, label } = usePeriod();
   const [orderStatus, setOrderStatus] = useState<string>("all");
   const [city, setCity] = useState<string>("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -337,11 +337,18 @@ export function OrdersProfitTab() {
 
   const qc = useQueryClient();
   const { data: orders } = useQuery({
-    queryKey: ["orders-finance", from, to],
-    queryFn: async () => (await supabase.from("orders").select("*")
-      .gte("order_date", from).lte("order_date", to)
-      .order("order_date", { ascending: false })
-      .order("created_at", { ascending: false })).data ?? [],
+    queryKey: ["orders-finance", scope.mode, from, to],
+    queryFn: async () => {
+      if (scope.mode === "collected_date") {
+        return (await supabase.from("orders").select("*")
+          .not("collected_at", "is", null)
+          .order("collected_at", { ascending: false })).data ?? [];
+      }
+      return (await supabase.from("orders").select("*")
+        .gte("order_date", from).lte("order_date", to)
+        .order("order_date", { ascending: false })
+        .order("created_at", { ascending: false })).data ?? [];
+    },
   });
 
   const orderIds = useMemo(() => (orders ?? []).map((o) => o.id), [orders]);
