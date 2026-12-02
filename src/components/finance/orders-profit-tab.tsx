@@ -22,7 +22,7 @@ import { saveOrderCosts } from "@/lib/order-costs";
 import { ProductThumb } from "@/components/product-thumb";
 import { useProductMedia } from "@/hooks/use-product-media";
 import { calculateKashierFees } from "@/lib/kashier-fees";
-import { ORDERS_PAID_FILTER, archivedAtRangeUtc, isCashCollectedOrder } from "@/lib/orders-paid";
+import { ORDERS_PAID_FILTER, archivedAtRangeUtc, isPaidOrder } from "@/lib/orders-paid";
 
 function CostInput({
   value,
@@ -414,7 +414,7 @@ export function OrdersProfitTab() {
     return (orders ?? [])
       .filter((o) => paidOnly || scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
       .filter((o) =>
-        paidOnly ? isCashCollectedOrder(o) : orderStatus === "all" || o.order_status === orderStatus,
+        paidOnly ? isPaidOrder(o) : orderStatus === "all" || o.order_status === orderStatus,
       )
       .filter((o) => city === "all" || o.city === city)
       .map((o) => {

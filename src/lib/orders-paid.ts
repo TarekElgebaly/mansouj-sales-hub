@@ -1,17 +1,15 @@
 import { isCancelledOrder } from "@/lib/order-finance";
 
-// "Orders Paid" in Finance answers "how much cash did I collect in this
-// period": orders Shopify archived during the selected period that are not
-// cancelled and were not paid online through Kashier. The archive-date part is
+// "Orders Paid" in Finance includes orders Shopify archived during the selected
+// period that are not cancelled, regardless of payment gateway. The archive-date part is
 // applied by the query (see archivedAtRangeUtc); the predicate covers the rest.
 export const ORDERS_PAID_FILTER = "paid_or_archived";
 
-export function isCashCollectedOrder(order: {
+export function isPaidOrder(order: {
   order_status?: string | null;
   payment_gateway?: string | null;
 }): boolean {
-  if (isCancelledOrder(order)) return false;
-  return !String(order.payment_gateway ?? "").toLowerCase().includes("kashier");
+  return !isCancelledOrder(order);
 }
 
 const BUSINESS_TIME_ZONE = "Africa/Cairo";
