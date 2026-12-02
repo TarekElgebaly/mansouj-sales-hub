@@ -1,5 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { calculatePackagingCost } from "@/lib/packaging-cost";
+import {
+  derivePaymentGateway,
+  legacyPaymentGateway,
+  usesTransactionGateway,
+  type ShopifyTransactionLike,
+} from "@/lib/payment-gateway";
 import { mediaFromVariant, type ShopifyVariantLike } from "@/lib/product-media";
 import {
   fetchShopifyWithRetry,
@@ -601,6 +607,32 @@ async function fetchFullShopifyOrderPayload(shopifyOrderId: string) {
   return json.order ?? null;
 }
 
+/**
+ * Read-only transactions lookup, made only for in-scope orders with more than
+ * one payment method. Never throws: on failure the caller falls back to the
+ * last listed method so the sync keeps going.
+ */
+async function resolvePaymentGateway(payload: ShopifyOrderPayload): Promise<string | null> {
+  if (!usesTransactionGateway(payload)) return legacyPaymentGateway(payload);
+
+  let transactions: ShopifyTransactionLike[] | null = null;
+  try {
+    const config = getShopifyAdminConfig();
+    if (!config.ok) throw new Error(config.error);
+    const url = `https://${config.domain}/admin/api/${config.apiVersion}/orders/${encodeURIComponent(String(payload.id))}/transactions.json`;
+    const res = await fetchShopifyWithRetry(url, shopifyHeaders(config.accessToken));
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const json = (await res.json()) as { transactions?: ShopifyTransactionLike[] | null };
+    transactions = Array.isArray(json.transactions) ? json.transactions : [];
+  } catch (error) {
+    console.warn(
+      `Shopify transactions lookup failed for order ${String(payload.id)}; using last listed payment method.`,
+      error instanceof Error ? error.message : error,
+    );
+  }
+  return derivePaymentGateway(payload.payment_gateway_names, transactions);
+}
+
 async function ensureShopifyOrderLineItems(payload: ShopifyOrderPayload) {
   if (Array.isArray(payload.line_items) && payload.line_items.length > 0) return payload;
 
@@ -891,6 +923,8 @@ export async function processShopifyOrder(payload: ShopifyOrderPayload) {
       ? toNumber(existingOrder.packaging_cost)
       : calculatedPackagingCost;
 
+  const paymentGateway = await resolvePaymentGateway(payload);
+
   const orderRow = {
     shopify_order_id: shopifyOrderId,
     order_number: orderNumber,
@@ -903,7 +937,7 @@ export async function processShopifyOrder(payload: ShopifyOrderPayload) {
     city: finalCity,
     area: finalArea,
     full_address: finalAddress,
-    payment_gateway: payload.gateway ?? payload.payment_gateway_names?.[0] ?? null,
+    payment_gateway: paymentGateway,
     confirmation_status: existingOrder?.confirmation_status ?? "Fresh Calls",
     order_status: orderStatus,
     delivered: orderStatus === "Delivered",
