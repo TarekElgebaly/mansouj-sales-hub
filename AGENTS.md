@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - Shopify's archived state on `orders` is derived only through `shopifyArchivedFields` in `src/lib/shopify-webhook.server.ts`, and the Finance "Orders Paid" rule only through `src/lib/orders-paid.ts`. Why: webhook, backfill and UI must agree on one definition.
+- `inventory.sku` is unique only among non-stale rows (partial index), and the refresh's matching rules live only in `src/lib/inventory-refresh-plan.ts`: stale rows are released first, and a SKU held by another live variant's row is skipped and reported, never merged. Why: renamed/deleted variants keep their historical SKU without blocking the live one. Never look up inventory by SKU assuming one row.

@@ -527,7 +527,13 @@ async function resolveLineItemCosts(
 
   const localInventoryRows = rawSkus.length
     ? await safeReadTable<{ sku: string | null; cost_price: number | string | null }>(
-        supabaseAdmin.from("inventory").select("sku,cost_price").in("sku", rawSkus),
+        // Stale rows may share a SKU with a current row; current rows are read
+        // last so their cost wins.
+        supabaseAdmin
+          .from("inventory")
+          .select("sku,cost_price")
+          .in("sku", rawSkus)
+          .order("is_shopify_stale", { ascending: false }),
       )
     : [];
   const localInventoryCostBySku = new Map<string, number>();
@@ -537,7 +543,10 @@ async function resolveLineItemCosts(
   }
 
   if (normalizedSkus.size && localInventoryRows.length !== rawSkus.length) {
-    const { data } = await supabaseAdmin.from("inventory").select("sku,cost_price");
+    const { data } = await supabaseAdmin
+      .from("inventory")
+      .select("sku,cost_price")
+      .order("is_shopify_stale", { ascending: false });
     for (const row of data ?? []) {
       if (!normalizedSkus.has(normalizeSku(row.sku))) continue;
       addCost(localInventoryCostBySku, row.sku, row.cost_price);

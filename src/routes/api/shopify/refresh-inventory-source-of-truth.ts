@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createInventoryMatcher, findStaleRowIds } from "@/lib/inventory-refresh-plan";
 import { mediaFromVariant, ShopifyVariantLike } from "@/lib/product-media";
 import {
   requireOpsUser,
@@ -51,6 +52,7 @@ type LocalInventoryRow = {
   sku: string;
   shopify_variant_id?: string | null;
   inventory_item_id?: string | null;
+  is_shopify_stale?: boolean | null;
   current_inventory: number;
   cost_price: number;
   sale_price: number;
@@ -83,20 +85,6 @@ function addQuantity(
 ) {
   if (!itemId || value == null || !Number.isFinite(value)) return;
   map.set(itemId, (map.get(itemId) ?? 0) + Number(value));
-}
-
-function buildIndexes(rows: LocalInventoryRow[]) {
-  const byVariantId = new Map<string, LocalInventoryRow>();
-  const byInventoryItemId = new Map<string, LocalInventoryRow>();
-  const bySku = new Map<string, LocalInventoryRow>();
-
-  for (const row of rows) {
-    if (row.shopify_variant_id) byVariantId.set(row.shopify_variant_id, row);
-    if (row.inventory_item_id) byInventoryItemId.set(row.inventory_item_id, row);
-    if (row.sku) bySku.set(row.sku.trim(), row);
-  }
-
-  return { byVariantId, byInventoryItemId, bySku };
 }
 
 function isMissingColumnError(error: unknown, column?: string) {
@@ -170,7 +158,9 @@ async function loadInventoryLevels(supabaseAdmin: any) {
 async function loadLocalInventory(supabaseAdmin: any) {
   const full = await supabaseAdmin
     .from("inventory")
-    .select("id,sku,shopify_variant_id,inventory_item_id,current_inventory,cost_price,sale_price");
+    .select(
+      "id,sku,shopify_variant_id,inventory_item_id,is_shopify_stale,current_inventory,cost_price,sale_price",
+    );
   if (!full.error)
     return { data: (full.data ?? []) as LocalInventoryRow[], hasSourceColumns: true };
   if (!isMissingColumnError(full.error)) {
@@ -219,30 +209,6 @@ async function insertInventoryRow(
   return { inserted: false, hasSourceColumns, error };
 }
 
-async function updateInventoryRowBySku(
-  supabaseAdmin: any,
-  sku: string,
-  payload: Record<string, unknown>,
-  hasSourceColumns: boolean,
-) {
-  const rowPayload = hasSourceColumns ? payload : stripSourceColumns(payload);
-  const { error } = await supabaseAdmin.from("inventory").update(rowPayload).eq("sku", sku);
-  if (!error) return hasSourceColumns;
-  if (!hasSourceColumns || !isMissingColumnError(error)) {
-    throw new Error(`Could not update inventory row for duplicate SKU ${sku}: ${error.message}`);
-  }
-  const fallback = await supabaseAdmin
-    .from("inventory")
-    .update(stripSourceColumns(payload))
-    .eq("sku", sku);
-  if (fallback.error) {
-    throw new Error(
-      `Could not update inventory row for duplicate SKU ${sku}: ${fallback.error.message}`,
-    );
-  }
-  return false;
-}
-
 export type RefreshInventoryOptions = {
   filterInventoryItemIds?: string[] | null;
   filterVariantIds?: string[] | null;
@@ -273,6 +239,13 @@ export async function runRefreshInventoryFromSourceOfTruth(
         let rowsCreated = 0;
         let rowsUpdated = 0;
         let staleRowsMarked = 0;
+        const skuConflicts: Array<{
+          sku: string;
+          shopify_variant_id: string;
+          inventory_item_id: string | null;
+          held_by_inventory_row_id: string;
+          held_by_shopify_variant_id: string | null;
+        }> = [];
         let missingOnHandCount = 0;
         let committedValuesReturnedFromShopify = 0;
         let committedValuesCalculatedByFallback = 0;
@@ -287,6 +260,8 @@ export async function runRefreshInventoryFromSourceOfTruth(
           inventory_rows_created: rowsCreated,
           inventory_rows_updated: rowsUpdated,
           stale_rows_marked: staleRowsMarked,
+          sku_conflicts_skipped: skuConflicts.length,
+          sku_conflicts: skuConflicts,
           missing_on_hand_count: missingOnHandCount,
           committed_values_returned_from_shopify: committedValuesReturnedFromShopify,
           committed_values_calculated_by_fallback: committedValuesCalculatedByFallback,
@@ -296,7 +271,7 @@ export async function runRefreshInventoryFromSourceOfTruth(
             "shopify_inventory_item_id",
             "shopify_variant_id",
             "shopify_product_id_plus_variant_id",
-            "sku_fallback",
+            "sku_fallback_for_unlinked_rows",
           ],
           sku_remaps_used: false,
           shopify_write_calls: false,
@@ -321,7 +296,10 @@ export async function runRefreshInventoryFromSourceOfTruth(
             .from("shopify_variants")
             .select(
               "id,shopify_variant_id,shopify_product_id,sku,barcode,title,option1,option2,option3,price,inventory_item_id,raw,shopify_products(title,product_type,status,image,raw)",
-            );
+            )
+            // Variants Shopify no longer returns are not live: they must not
+            // claim a SKU or revive their old inventory row.
+            .eq("is_shopify_stale", false);
           if (filterInventoryItemIds && filterInventoryItemIds.length > 0) {
             variantsQuery = variantsQuery.in("inventory_item_id", filterInventoryItemIds);
           } else if (filterVariantIds && filterVariantIds.length > 0) {
@@ -384,17 +362,75 @@ export async function runRefreshInventoryFromSourceOfTruth(
             addQuantity(incomingByItemId, level.inventory_item_id, level.incoming_quantity ?? null);
           }
 
-          const localIndexes = buildIndexes(localRows);
           const currentVariantIds = new Set(
             variants.map((variant) => String(variant.shopify_variant_id)),
           );
           const currentInventoryItemIds = new Set(
             variants.map((variant) => variant.inventory_item_id).filter(Boolean) as string[],
           );
+          const matcher = createInventoryMatcher(localRows);
           const refreshedAt = new Date().toISOString();
 
+          // Mark rows of variants Shopify no longer has as stale FIRST. A stale
+          // row keeps its historical SKU but stops reserving it, so the live
+          // variant's row can take that SKU later in this same run.
+          if (!skipStaleMarking && hasInventorySourceColumns) {
+            stoppedReason = "marking_stale_local_inventory_rows";
+            const staleIds = findStaleRowIds(localRows, currentVariantIds, currentInventoryItemIds);
+            for (let i = 0; i < staleIds.length; i += 100) {
+              const chunk = staleIds.slice(i, i + 100);
+              const { error } = await supabaseAdmin
+                .from("inventory")
+                .update({
+                  is_shopify_stale: true,
+                  current_inventory: 0,
+                  on_hand_quantity: 0,
+                  available_quantity: 0,
+                  committed_quantity: 0,
+                  unavailable_quantity: 0,
+                  incoming_quantity: 0,
+                  shopify_synced_at: refreshedAt,
+                } as never)
+                .in("id", chunk);
+              if (error) throw new Error(`Could not mark stale inventory rows: ${error.message}`);
+              staleRowsMarked += chunk.length;
+            }
+            matcher.markStale(staleIds);
+          }
+
           stoppedReason = "refreshing_local_inventory_rows";
-          for (const variant of variants) {
+          // A variant whose SKU is still held by another live row is retried
+          // once at the end (covers SKUs swapped between two variants). If it
+          // still conflicts, it is skipped and reported, never merged.
+          const queue = [...variants];
+          const retried = new Set<string>();
+          for (let index = 0; index < queue.length; index++) {
+            const variant = queue[index];
+            if (!variant) continue;
+            const sku = variant.sku?.trim() || `shopify-variant-${variant.shopify_variant_id}`;
+            const planVariant = {
+              shopify_variant_id: String(variant.shopify_variant_id),
+              inventory_item_id: variant.inventory_item_id ?? null,
+              sku,
+            };
+            const decision = matcher.resolve(planVariant);
+            const recordConflict = (holder: LocalInventoryRow) =>
+              skuConflicts.push({
+                sku,
+                shopify_variant_id: planVariant.shopify_variant_id,
+                inventory_item_id: planVariant.inventory_item_id,
+                held_by_inventory_row_id: holder.id,
+                held_by_shopify_variant_id: holder.shopify_variant_id ?? null,
+              });
+            if (decision.action === "conflict") {
+              if (!retried.has(planVariant.shopify_variant_id)) {
+                retried.add(planVariant.shopify_variant_id);
+                queue.push(variant);
+              } else {
+                recordConflict(decision.holder);
+              }
+              continue;
+            }
             const product = productRelation(variant.shopify_products);
             const media = mediaFromVariant(variant);
             const inventoryItemId = variant.inventory_item_id ?? null;
@@ -424,7 +460,6 @@ export async function runRefreshInventoryFromSourceOfTruth(
             const variantName =
               cleanOption(variant.title) ??
               ([color, size, cleanOption(variant.option3)].filter(Boolean).join(" / ") || null);
-            const sku = variant.sku?.trim() || `shopify-variant-${variant.shopify_variant_id}`;
             const payload: any = {
               sku,
               product_name: product?.title ?? media.productTitle ?? "Untitled product",
@@ -465,24 +500,15 @@ export async function runRefreshInventoryFromSourceOfTruth(
               },
             };
 
-            const existing =
-              (inventoryItemId ? localIndexes.byInventoryItemId.get(inventoryItemId) : null) ??
-              localIndexes.byVariantId.get(variant.shopify_variant_id) ??
-              localIndexes.bySku.get(sku);
-
-            if (existing) {
+            if (decision.action === "update") {
               hasInventorySourceColumns = await updateInventoryRow(
                 supabaseAdmin,
-                existing.id,
+                decision.row.id,
                 payload,
                 hasInventorySourceColumns,
               );
               rowsUpdated++;
-              localIndexes.byVariantId.set(variant.shopify_variant_id, { ...existing, ...payload });
-              if (inventoryItemId) {
-                localIndexes.byInventoryItemId.set(inventoryItemId, { ...existing, ...payload });
-              }
-              localIndexes.bySku.set(sku, { ...existing, ...payload });
+              matcher.commit(decision.row, planVariant);
               continue;
             }
 
@@ -492,60 +518,22 @@ export async function runRefreshInventoryFromSourceOfTruth(
               hasInventorySourceColumns,
             );
             hasInventorySourceColumns = insertResult.hasSourceColumns;
-            if (insertResult.inserted) {
-              rowsCreated++;
-              continue;
-            }
-
-            if (
-              !String(insertResult.error?.message ?? "")
-                .toLowerCase()
-                .includes("duplicate")
-            ) {
+            if (!insertResult.inserted) {
               throw new Error(
                 `Could not insert inventory row for ${sku}: ${insertResult.error?.message}`,
               );
             }
-
-            hasInventorySourceColumns = await updateInventoryRowBySku(
-              supabaseAdmin,
-              sku,
-              payload,
-              hasInventorySourceColumns,
+            rowsCreated++;
+            matcher.commit(
+              {
+                id: `pending:${planVariant.shopify_variant_id}`,
+                sku,
+                current_inventory: onHand,
+                cost_price: payload.cost_price,
+                sale_price: payload.sale_price,
+              },
+              planVariant,
             );
-            rowsUpdated++;
-          }
-
-          if (!skipStaleMarking) {
-            stoppedReason = "marking_stale_local_inventory_rows";
-            const staleIds = hasInventorySourceColumns
-              ? localRows
-                  .filter((row) => {
-                    if (row.shopify_variant_id) return !currentVariantIds.has(row.shopify_variant_id);
-                    if (row.inventory_item_id)
-                      return !currentInventoryItemIds.has(row.inventory_item_id);
-                    return false;
-                  })
-                  .map((row) => row.id)
-              : [];
-
-            if (staleIds.length) {
-              const { error } = await supabaseAdmin
-                .from("inventory")
-                .update({
-                  is_shopify_stale: true,
-                  current_inventory: 0,
-                  on_hand_quantity: 0,
-                  available_quantity: 0,
-                  committed_quantity: 0,
-                  unavailable_quantity: 0,
-                  incoming_quantity: 0,
-                  shopify_synced_at: refreshedAt,
-                } as never)
-                .in("id", staleIds);
-              if (error) throw new Error(`Could not mark stale inventory rows: ${error.message}`);
-              staleRowsMarked = staleIds.length;
-            }
           }
 
           stoppedReason = "success";
@@ -582,6 +570,8 @@ export async function runRefreshInventoryFromSourceOfTruth(
             inventory_rows_created: rowsCreated,
             inventory_rows_updated: rowsUpdated,
             stale_rows_marked: staleRowsMarked,
+            sku_conflicts_skipped: skuConflicts.length,
+            sku_conflicts: skuConflicts,
             missing_on_hand_count: missingOnHandCount,
             committed_values_returned_from_shopify: committedValuesReturnedFromShopify,
             committed_values_calculated_by_fallback: committedValuesCalculatedByFallback,
