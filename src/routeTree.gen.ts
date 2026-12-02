@@ -35,6 +35,7 @@ import { Route as ApiShopifyRecalculateOrderCostsRouteImport } from './routes/ap
 import { Route as ApiShopifyInventoryReconciliationRouteImport } from './routes/api/shopify/inventory-reconciliation'
 import { Route as ApiShopifyForceUpdateOrderItemCostsRouteImport } from './routes/api/shopify/force-update-order-item-costs'
 import { Route as ApiShopifyBackfillOrderItemCostsRouteImport } from './routes/api/shopify/backfill-order-item-costs'
+import { Route as ApiShopifyBackfillArchivedOrdersRouteImport } from './routes/api/shopify/backfill-archived-orders'
 import { Route as ApiShopifyAutoRemapSuggestRouteImport } from './routes/api/shopify/auto-remap-suggest'
 import { Route as ApiOrdersUpdateCostsRouteImport } from './routes/api/orders/update-costs'
 import { Route as ApiOrdersRestoreLineItemsRouteImport } from './routes/api/orders/restore-line-items'
@@ -193,6 +194,12 @@ const ApiShopifyBackfillOrderItemCostsRoute =
     path: '/api/shopify/backfill-order-item-costs',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiShopifyBackfillArchivedOrdersRoute =
+  ApiShopifyBackfillArchivedOrdersRouteImport.update({
+    id: '/api/shopify/backfill-archived-orders',
+    path: '/api/shopify/backfill-archived-orders',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiShopifyAutoRemapSuggestRoute =
   ApiShopifyAutoRemapSuggestRouteImport.update({
     id: '/api/shopify/auto-remap-suggest',
@@ -315,6 +322,7 @@ export interface FileRoutesByFullPath {
   '/api/orders/restore-line-items': typeof ApiOrdersRestoreLineItemsRoute
   '/api/orders/update-costs': typeof ApiOrdersUpdateCostsRoute
   '/api/shopify/auto-remap-suggest': typeof ApiShopifyAutoRemapSuggestRoute
+  '/api/shopify/backfill-archived-orders': typeof ApiShopifyBackfillArchivedOrdersRoute
   '/api/shopify/backfill-order-item-costs': typeof ApiShopifyBackfillOrderItemCostsRoute
   '/api/shopify/force-update-order-item-costs': typeof ApiShopifyForceUpdateOrderItemCostsRoute
   '/api/shopify/inventory-reconciliation': typeof ApiShopifyInventoryReconciliationRoute
@@ -359,6 +367,7 @@ export interface FileRoutesByTo {
   '/api/orders/restore-line-items': typeof ApiOrdersRestoreLineItemsRoute
   '/api/orders/update-costs': typeof ApiOrdersUpdateCostsRoute
   '/api/shopify/auto-remap-suggest': typeof ApiShopifyAutoRemapSuggestRoute
+  '/api/shopify/backfill-archived-orders': typeof ApiShopifyBackfillArchivedOrdersRoute
   '/api/shopify/backfill-order-item-costs': typeof ApiShopifyBackfillOrderItemCostsRoute
   '/api/shopify/force-update-order-item-costs': typeof ApiShopifyForceUpdateOrderItemCostsRoute
   '/api/shopify/inventory-reconciliation': typeof ApiShopifyInventoryReconciliationRoute
@@ -405,6 +414,7 @@ export interface FileRoutesById {
   '/api/orders/restore-line-items': typeof ApiOrdersRestoreLineItemsRoute
   '/api/orders/update-costs': typeof ApiOrdersUpdateCostsRoute
   '/api/shopify/auto-remap-suggest': typeof ApiShopifyAutoRemapSuggestRoute
+  '/api/shopify/backfill-archived-orders': typeof ApiShopifyBackfillArchivedOrdersRoute
   '/api/shopify/backfill-order-item-costs': typeof ApiShopifyBackfillOrderItemCostsRoute
   '/api/shopify/force-update-order-item-costs': typeof ApiShopifyForceUpdateOrderItemCostsRoute
   '/api/shopify/inventory-reconciliation': typeof ApiShopifyInventoryReconciliationRoute
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/api/orders/restore-line-items'
     | '/api/orders/update-costs'
     | '/api/shopify/auto-remap-suggest'
+    | '/api/shopify/backfill-archived-orders'
     | '/api/shopify/backfill-order-item-costs'
     | '/api/shopify/force-update-order-item-costs'
     | '/api/shopify/inventory-reconciliation'
@@ -495,6 +506,7 @@ export interface FileRouteTypes {
     | '/api/orders/restore-line-items'
     | '/api/orders/update-costs'
     | '/api/shopify/auto-remap-suggest'
+    | '/api/shopify/backfill-archived-orders'
     | '/api/shopify/backfill-order-item-costs'
     | '/api/shopify/force-update-order-item-costs'
     | '/api/shopify/inventory-reconciliation'
@@ -540,6 +552,7 @@ export interface FileRouteTypes {
     | '/api/orders/restore-line-items'
     | '/api/orders/update-costs'
     | '/api/shopify/auto-remap-suggest'
+    | '/api/shopify/backfill-archived-orders'
     | '/api/shopify/backfill-order-item-costs'
     | '/api/shopify/force-update-order-item-costs'
     | '/api/shopify/inventory-reconciliation'
@@ -577,6 +590,7 @@ export interface RootRouteChildren {
   ApiOrdersRestoreLineItemsRoute: typeof ApiOrdersRestoreLineItemsRoute
   ApiOrdersUpdateCostsRoute: typeof ApiOrdersUpdateCostsRoute
   ApiShopifyAutoRemapSuggestRoute: typeof ApiShopifyAutoRemapSuggestRoute
+  ApiShopifyBackfillArchivedOrdersRoute: typeof ApiShopifyBackfillArchivedOrdersRoute
   ApiShopifyBackfillOrderItemCostsRoute: typeof ApiShopifyBackfillOrderItemCostsRoute
   ApiShopifyForceUpdateOrderItemCostsRoute: typeof ApiShopifyForceUpdateOrderItemCostsRoute
   ApiShopifyInventoryReconciliationRoute: typeof ApiShopifyInventoryReconciliationRoute
@@ -783,6 +797,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShopifyBackfillOrderItemCostsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shopify/backfill-archived-orders': {
+      id: '/api/shopify/backfill-archived-orders'
+      path: '/api/shopify/backfill-archived-orders'
+      fullPath: '/api/shopify/backfill-archived-orders'
+      preLoaderRoute: typeof ApiShopifyBackfillArchivedOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/shopify/auto-remap-suggest': {
       id: '/api/shopify/auto-remap-suggest'
       path: '/api/shopify/auto-remap-suggest'
@@ -949,6 +970,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOrdersRestoreLineItemsRoute: ApiOrdersRestoreLineItemsRoute,
   ApiOrdersUpdateCostsRoute: ApiOrdersUpdateCostsRoute,
   ApiShopifyAutoRemapSuggestRoute: ApiShopifyAutoRemapSuggestRoute,
+  ApiShopifyBackfillArchivedOrdersRoute: ApiShopifyBackfillArchivedOrdersRoute,
   ApiShopifyBackfillOrderItemCostsRoute: ApiShopifyBackfillOrderItemCostsRoute,
   ApiShopifyForceUpdateOrderItemCostsRoute:
     ApiShopifyForceUpdateOrderItemCostsRoute,

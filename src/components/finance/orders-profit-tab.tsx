@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { ORDER_STATUSES, egp, fmtDate, statusTone } from "@/lib/format";
+import { ORDER_STATUSES, egp, fmtDate, fmtDateTime, statusTone } from "@/lib/format";
 import { financeNullable, isCancelledOrder } from "@/lib/order-finance";
 import { cn } from "@/lib/utils";
 import { OrderDetail } from "@/components/order-detail";
@@ -22,6 +22,7 @@ import { saveOrderCosts } from "@/lib/order-costs";
 import { ProductThumb } from "@/components/product-thumb";
 import { useProductMedia } from "@/hooks/use-product-media";
 import { calculateKashierFees } from "@/lib/kashier-fees";
+import { ORDERS_PAID_FILTER, byShopifyCreatedDesc, isPaidOrArchivedOrder } from "@/lib/orders-paid";
 
 function CostInput({
   value,
@@ -50,6 +51,7 @@ type Row = {
   id: string;
   order_number: string | null;
   order_status: string | null;
+  shopify_created_at: string | null;
   selling: number | null;
   cost: number | null;
   knownCost: number;
@@ -172,6 +174,9 @@ function EditableCostRow({
         <Badge variant={statusTone(r.order_status ?? "")}>
           {cancelled ? "Cancelled" : r.order_status ?? "—"}
         </Badge>
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+        {fmtDateTime(r.shopify_created_at)}
       </TableCell>
       <TableCell className="text-right">{cell(selling)}</TableCell>
       <TableCell className="text-right">
@@ -392,9 +397,15 @@ export function OrdersProfitTab() {
       itemsByOrder.set(item.order_id, existing);
     }
 
-    return (orders ?? [])
+    const paidOnly = orderStatus === ORDERS_PAID_FILTER;
+    const scoped = (orders ?? [])
       .filter((o) => scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
-      .filter((o) => orderStatus === "all" || o.order_status === orderStatus)
+      .filter((o) =>
+        paidOnly ? isPaidOrArchivedOrder(o) : orderStatus === "all" || o.order_status === orderStatus,
+      );
+    if (paidOnly) scoped.sort(byShopifyCreatedDesc);
+
+    return scoped
       .filter((o) => city === "all" || o.city === city)
       .map((o) => {
         const cancelled = isCancelledOrder(o);
@@ -424,6 +435,7 @@ export function OrdersProfitTab() {
           id: o.id,
           order_number: o.order_number,
           order_status: o.order_status,
+          shopify_created_at: o.shopify_created_at,
           selling,
           cost,
           knownCost,
@@ -470,6 +482,7 @@ export function OrdersProfitTab() {
               <SelectTrigger className="w-44 h-9"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value={ORDERS_PAID_FILTER}>Orders Paid</SelectItem>
                 {ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -501,6 +514,7 @@ export function OrdersProfitTab() {
                 <TableHead className="w-10"></TableHead>
                 <TableHead>Order Number</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Date</TableHead>
                 <TableHead className="text-right">Selling Price</TableHead>
                 <TableHead className="text-right">Order Cost</TableHead>
                 <TableHead className="text-right">Gross Profit</TableHead>
@@ -514,7 +528,7 @@ export function OrdersProfitTab() {
             <TableBody>
               {rows.map((r) => {
                 const isOpen = !!expanded[r.id];
-                const colCount = canEditCosts ? 11 : 10;
+                const colCount = canEditCosts ? 12 : 11;
                 return (
                   <Fragment key={r.id}>
                     <EditableCostRow
@@ -553,7 +567,7 @@ export function OrdersProfitTab() {
                 );
               })}
               {rows.length === 0 && (
-                <TableRow><TableCell colSpan={canEditCosts ? 11 : 10} className="text-center text-muted-foreground py-8">No orders match.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={canEditCosts ? 12 : 11} className="text-center text-muted-foreground py-8">No orders match.</TableCell></TableRow>
               )}
             </TableBody>
             {rows.length > 0 && (
@@ -561,6 +575,7 @@ export function OrdersProfitTab() {
                 <TableRow>
                   <TableCell></TableCell>
                   <TableCell className="font-semibold">Totals</TableCell>
+                  <TableCell></TableCell>
                   <TableCell></TableCell>
                   <TableCell className="text-right font-semibold">{egp(totals.selling)}</TableCell>
                   <TableCell className="text-right font-semibold">{egp(totals.cost)}</TableCell>

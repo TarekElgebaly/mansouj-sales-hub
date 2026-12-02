@@ -198,6 +198,18 @@ function isShopifyClosedOrArchived(payload: ShopifyOrderPayload): boolean {
   return Boolean(payload.closed_at) || status === "closed" || status === "archived";
 }
 
+/** Shopify's archived (closed) state, as stored on the local orders row. */
+export function shopifyArchivedFields(payload: {
+  closed_at?: string | null;
+  status?: string | null;
+}) {
+  const archived = isShopifyClosedOrArchived(payload as ShopifyOrderPayload);
+  return {
+    is_shopify_archived: archived,
+    shopify_archived_at: archived ? payload.closed_at ?? null : null,
+  };
+}
+
 function mapOrderStatus(payload: ShopifyOrderPayload): string {
   const fulfillmentStatus = normalizeStatus(payload.fulfillment_status);
   const financialStatus = normalizeStatus(payload.financial_status);
@@ -886,6 +898,7 @@ export async function processShopifyOrder(payload: ShopifyOrderPayload) {
     confirmation_status: existingOrder?.confirmation_status ?? "Fresh Calls",
     order_status: orderStatus,
     delivered: orderStatus === "Delivered",
+    ...shopifyArchivedFields(payload),
     internal_notes: existingOrder ? existingOrder.internal_notes : payload.note ?? null,
     total_selling_price: totalSelling,
     items_cost: 0,

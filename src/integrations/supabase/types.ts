@@ -564,6 +564,7 @@ export type Database = {
           full_address: string | null
           id: string
           internal_notes: string | null
+          is_shopify_archived: boolean
           items_cost: number
           label_attachment: string | null
           net_profit: number | null
@@ -579,6 +580,7 @@ export type Database = {
           shipping_company: string | null
           shipping_cost: number
           shipping_notes: string | null
+          shopify_archived_at: string | null
           shopify_created_at: string | null
           shopify_order_id: string | null
           tags: string[] | null
@@ -600,6 +602,7 @@ export type Database = {
           full_address?: string | null
           id?: string
           internal_notes?: string | null
+          is_shopify_archived?: boolean
           items_cost?: number
           label_attachment?: string | null
           net_profit?: never
@@ -615,6 +618,7 @@ export type Database = {
           shipping_company?: string | null
           shipping_cost?: number
           shipping_notes?: string | null
+          shopify_archived_at?: string | null
           shopify_created_at?: string | null
           shopify_order_id?: string | null
           tags?: string[] | null
@@ -635,6 +639,7 @@ export type Database = {
           full_address?: string | null
           id?: string
           internal_notes?: string | null
+          is_shopify_archived?: boolean
           items_cost?: number
           label_attachment?: string | null
           net_profit?: never
@@ -650,6 +655,7 @@ export type Database = {
           shipping_company?: string | null
           shipping_cost?: number
           shipping_notes?: string | null
+          shopify_archived_at?: string | null
           shopify_created_at?: string | null
           shopify_order_id?: string | null
           tags?: string[] | null
