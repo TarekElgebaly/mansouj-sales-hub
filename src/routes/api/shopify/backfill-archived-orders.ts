@@ -10,7 +10,9 @@ import { shopifyArchivedFields } from "@/lib/shopify-webhook.server";
 
 // One-time catch-up: copies Shopify's archived (closed) state onto local
 // orders. Read-only against Shopify; only touches is_shopify_archived and
-// shopify_archived_at locally. Defaults to orders created since 2026-12-01.
+// shopify_archived_at locally. Looks at orders changed in Shopify since the
+// cut-off (default 2026-12-01), whenever they were created: archiving an order
+// counts as a change, so older orders archived in the period are caught too.
 const DEFAULT_SINCE = "2026-12-01T00:00:00Z";
 const MAX_PAGES = 40;
 
@@ -50,7 +52,7 @@ export const Route = createFileRoute("/api/shopify/backfill-archived-orders")({
         );
         first.searchParams.set("status", "any");
         first.searchParams.set("limit", "250");
-        first.searchParams.set("created_at_min", since);
+        first.searchParams.set("updated_at_min", since);
         first.searchParams.set("fields", "id,name,closed_at,status");
 
         let url: string | null = first.toString();
