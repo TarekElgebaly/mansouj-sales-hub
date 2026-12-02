@@ -1,11 +1,16 @@
+import { isCancelledOrder } from "@/lib/order-finance";
+
 // "Orders Paid" rule for Finance: an order counts as paid when it was paid
 // online through Kashier (i.e. not Cash on Delivery) or Shopify archived it.
+// Cancelled orders never count, whatever their gateway or archived state.
 export const ORDERS_PAID_FILTER = "paid_or_archived";
 
 export function isPaidOrArchivedOrder(order: {
+  order_status?: string | null;
   payment_gateway?: string | null;
   is_shopify_archived?: boolean | null;
 }): boolean {
+  if (isCancelledOrder(order)) return false;
   return (
     String(order.payment_gateway ?? "").toLowerCase().includes("kashier") ||
     order.is_shopify_archived === true
