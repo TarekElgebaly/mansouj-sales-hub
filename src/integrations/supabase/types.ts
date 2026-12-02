@@ -26,6 +26,7 @@ export type Database = {
           shipping_cost: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           area: string
@@ -63,6 +64,7 @@ export type Database = {
           second_phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           area?: string | null
           city?: string | null
@@ -99,6 +101,7 @@ export type Database = {
           role: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -129,6 +132,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           category: string
@@ -164,7 +168,7 @@ export type Database = {
           is_shopify_stale: boolean
           low_stock_threshold: number
           on_hand_quantity: number | null
-          product_images: Json
+          product_images: NonNullable<Json>
           product_name: string
           sale_price: number
           shopify_product_id: string | null
@@ -180,6 +184,7 @@ export type Database = {
           updated_at: string
           variant_name: string | null
         }
+        ComputedFields: never
         Insert: {
           available_quantity?: number | null
           barcode?: string | null
@@ -194,7 +199,7 @@ export type Database = {
           is_shopify_stale?: boolean
           low_stock_threshold?: number
           on_hand_quantity?: number | null
-          product_images?: Json
+          product_images?: NonNullable<Json>
           product_name: string
           sale_price?: number
           shopify_product_id?: string | null
@@ -224,7 +229,7 @@ export type Database = {
           is_shopify_stale?: boolean
           low_stock_threshold?: number
           on_hand_quantity?: number | null
-          product_images?: Json
+          product_images?: NonNullable<Json>
           product_name?: string
           sale_price?: number
           shopify_product_id?: string | null
@@ -248,7 +253,7 @@ export type Database = {
           event_time: string
           event_type: string
           id: string
-          inventory_item_ids: Json
+          inventory_item_ids: NonNullable<Json>
           last_error: string | null
           order_number: string | null
           processing_duration_ms: number | null
@@ -256,12 +261,13 @@ export type Database = {
           shopify_order_id: string | null
           success: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_time?: string
           event_type: string
           id?: string
-          inventory_item_ids?: Json
+          inventory_item_ids?: NonNullable<Json>
           last_error?: string | null
           order_number?: string | null
           processing_duration_ms?: number | null
@@ -274,7 +280,7 @@ export type Database = {
           event_time?: string
           event_type?: string
           id?: string
-          inventory_item_ids?: Json
+          inventory_item_ids?: NonNullable<Json>
           last_error?: string | null
           order_number?: string | null
           processing_duration_ms?: number | null
@@ -299,6 +305,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           created_at?: string
@@ -339,6 +346,7 @@ export type Database = {
           source: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           entity: string
@@ -368,6 +376,7 @@ export type Database = {
           order_id: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -405,11 +414,12 @@ export type Database = {
           payload_hash: string | null
           raw_payload: Json | null
           received_at: string
-          repaired_fields: Json
+          repaired_fields: NonNullable<Json>
           shopify_order_id: string | null
           source: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           error_message?: string | null
           id?: string
@@ -420,7 +430,7 @@ export type Database = {
           payload_hash?: string | null
           raw_payload?: Json | null
           received_at?: string
-          repaired_fields?: Json
+          repaired_fields?: NonNullable<Json>
           shopify_order_id?: string | null
           source?: string | null
           status: string
@@ -435,7 +445,7 @@ export type Database = {
           payload_hash?: string | null
           raw_payload?: Json | null
           received_at?: string
-          repaired_fields?: Json
+          repaired_fields?: NonNullable<Json>
           shopify_order_id?: string | null
           source?: string | null
           status?: string
@@ -466,6 +476,7 @@ export type Database = {
           unit_selling_price: number
           variant: string | null
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string
@@ -475,8 +486,8 @@ export type Database = {
           quantity?: number
           size?: string | null
           sku: string
-          total_cost?: number | null
-          total_selling_price?: number | null
+          total_cost?: never
+          total_selling_price?: never
           unit_cost?: number
           unit_selling_price?: number
           variant?: string | null
@@ -490,8 +501,8 @@ export type Database = {
           quantity?: number
           size?: string | null
           sku?: string
-          total_cost?: number | null
-          total_selling_price?: number | null
+          total_cost?: never
+          total_selling_price?: never
           unit_cost?: number
           unit_selling_price?: number
           variant?: string | null
@@ -514,6 +525,7 @@ export type Database = {
           order_id: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -574,6 +586,7 @@ export type Database = {
           updated_at: string
           uploaded_to_shipping: boolean
         }
+        ComputedFields: never
         Insert: {
           area?: string | null
           city?: string | null
@@ -589,14 +602,14 @@ export type Database = {
           internal_notes?: string | null
           items_cost?: number
           label_attachment?: string | null
-          net_profit?: number | null
+          net_profit?: never
           order_date?: string
           order_number: string
           order_status?: string
           packaging_cost?: number
           payment_gateway?: string | null
           phone: string
-          profit?: number | null
+          profit?: never
           rto?: boolean
           second_phone?: string | null
           shipping_company?: string | null
@@ -624,14 +637,14 @@ export type Database = {
           internal_notes?: string | null
           items_cost?: number
           label_attachment?: string | null
-          net_profit?: number | null
+          net_profit?: never
           order_date?: string
           order_number?: string
           order_status?: string
           packaging_cost?: number
           payment_gateway?: string | null
           phone?: string
-          profit?: number | null
+          profit?: never
           rto?: boolean
           second_phone?: string | null
           shipping_company?: string | null
@@ -662,6 +675,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -683,7 +697,7 @@ export type Database = {
           created_at: string
           id: string
           inventory_item_id: string
-          raw: Json
+          raw: NonNullable<Json>
           sku: string | null
           synced_at: string
           tracked: boolean | null
@@ -691,11 +705,12 @@ export type Database = {
           unit_cost_currency_code: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
           inventory_item_id: string
-          raw?: Json
+          raw?: NonNullable<Json>
           sku?: string | null
           synced_at?: string
           tracked?: boolean | null
@@ -707,7 +722,7 @@ export type Database = {
           created_at?: string
           id?: string
           inventory_item_id?: string
-          raw?: Json
+          raw?: NonNullable<Json>
           sku?: string | null
           synced_at?: string
           tracked?: boolean | null
@@ -728,12 +743,13 @@ export type Database = {
           inventory_item_id: string
           on_hand: number | null
           on_hand_quantity: number | null
-          raw: Json
+          raw: NonNullable<Json>
           shopify_location_id: string
           shopify_updated_at: string | null
           unavailable_quantity: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           available?: number | null
           available_quantity?: number | null
@@ -744,7 +760,7 @@ export type Database = {
           inventory_item_id: string
           on_hand?: number | null
           on_hand_quantity?: number | null
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_location_id: string
           shopify_updated_at?: string | null
           unavailable_quantity?: number | null
@@ -760,7 +776,7 @@ export type Database = {
           inventory_item_id?: string
           on_hand?: number | null
           on_hand_quantity?: number | null
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_location_id?: string
           shopify_updated_at?: string | null
           unavailable_quantity?: number | null
@@ -786,31 +802,32 @@ export type Database = {
       shopify_locations: {
         Row: {
           active: boolean | null
-          address: Json
+          address: NonNullable<Json>
           created_at: string
           id: string
           name: string
-          raw: Json
+          raw: NonNullable<Json>
           shopify_location_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
-          address?: Json
+          address?: NonNullable<Json>
           created_at?: string
           id?: string
           name: string
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_location_id: string
           updated_at?: string
         }
         Update: {
           active?: boolean | null
-          address?: Json
+          address?: NonNullable<Json>
           created_at?: string
           id?: string
           name?: string
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_location_id?: string
           updated_at?: string
         }
@@ -823,6 +840,7 @@ export type Database = {
           shop_domain: string
           state: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at?: string
@@ -846,7 +864,7 @@ export type Database = {
           is_shopify_stale: boolean
           last_synced_at: string | null
           product_type: string | null
-          raw: Json
+          raw: NonNullable<Json>
           shopify_created_at: string | null
           shopify_product_id: string
           shopify_updated_at: string | null
@@ -855,6 +873,7 @@ export type Database = {
           updated_at: string
           vendor: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           handle?: string | null
@@ -863,7 +882,7 @@ export type Database = {
           is_shopify_stale?: boolean
           last_synced_at?: string | null
           product_type?: string | null
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_created_at?: string | null
           shopify_product_id: string
           shopify_updated_at?: string | null
@@ -880,7 +899,7 @@ export type Database = {
           is_shopify_stale?: boolean
           last_synced_at?: string | null
           product_type?: string | null
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_created_at?: string | null
           shopify_product_id?: string
           shopify_updated_at?: string | null
@@ -903,6 +922,7 @@ export type Database = {
           shopify_variant_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -935,7 +955,7 @@ export type Database = {
           failed_count: number
           finished_at: string | null
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           pages_fetched: number
           records_processed: number
           started_at: string
@@ -943,6 +963,7 @@ export type Database = {
           sync_type: string
           updated_count: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_count?: number
@@ -950,7 +971,7 @@ export type Database = {
           failed_count?: number
           finished_at?: string | null
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           pages_fetched?: number
           records_processed?: number
           started_at?: string
@@ -965,7 +986,7 @@ export type Database = {
           failed_count?: number
           finished_at?: string | null
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           pages_fetched?: number
           records_processed?: number
           started_at?: string
@@ -1001,6 +1022,7 @@ export type Database = {
           updated_at: string
           webhook_endpoint: string | null
         }
+        ComputedFields: never
         Insert: {
           access_token?: string | null
           granted_scopes?: string[] | null
@@ -1066,9 +1088,9 @@ export type Database = {
           option1: string | null
           option2: string | null
           option3: string | null
-          options: Json
+          options: NonNullable<Json>
           price: number | null
-          raw: Json
+          raw: NonNullable<Json>
           shopify_created_at: string | null
           shopify_product_id: string
           shopify_updated_at: string | null
@@ -1077,6 +1099,7 @@ export type Database = {
           title: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           compare_at_price?: number | null
@@ -1089,9 +1112,9 @@ export type Database = {
           option1?: string | null
           option2?: string | null
           option3?: string | null
-          options?: Json
+          options?: NonNullable<Json>
           price?: number | null
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_created_at?: string | null
           shopify_product_id: string
           shopify_updated_at?: string | null
@@ -1112,9 +1135,9 @@ export type Database = {
           option1?: string | null
           option2?: string | null
           option3?: string | null
-          options?: Json
+          options?: NonNullable<Json>
           price?: number | null
-          raw?: Json
+          raw?: NonNullable<Json>
           shopify_created_at?: string | null
           shopify_product_id?: string
           shopify_updated_at?: string | null
@@ -1140,6 +1163,7 @@ export type Database = {
           topic: string | null
           webhook_id: string
         }
+        ComputedFields: never
         Insert: {
           received_at?: string
           shopify_order_id?: string | null
@@ -1161,6 +1185,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1209,12 +1234,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1238,11 +1263,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1263,11 +1288,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1288,11 +1313,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1305,11 +1330,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
