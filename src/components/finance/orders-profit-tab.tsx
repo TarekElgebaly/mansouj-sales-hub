@@ -22,7 +22,7 @@ import { saveOrderCosts } from "@/lib/order-costs";
 import { ProductThumb } from "@/components/product-thumb";
 import { useProductMedia } from "@/hooks/use-product-media";
 import { calculateKashierFees } from "@/lib/kashier-fees";
-import { ORDERS_PAID_FILTER, byShopifyCreatedDesc, isPaidOrArchivedOrder } from "@/lib/orders-paid";
+import { ORDERS_PAID_FILTER, archivedAtRangeUtc, isCashCollectedOrder } from "@/lib/orders-paid";
 
 function CostInput({
   value,
@@ -52,6 +52,9 @@ type Row = {
   order_number: string | null;
   order_status: string | null;
   shopify_created_at: string | null;
+  shopify_archived_at: string | null;
+  /** Date shown in the Date column: archive date under "Orders Paid", else created date. */
+  displayDate: string | null;
   collected_at: string | null;
   selling: number | null;
   cost: number | null;
@@ -177,7 +180,7 @@ function EditableCostRow({
         </Badge>
       </TableCell>
       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-        {fmtDateTime(r.shopify_created_at)}
+        {fmtDateTime(r.displayDate)}
       </TableCell>
       <TableCell className="text-right">{cell(selling)}</TableCell>
       <TableCell className="text-right">
@@ -341,10 +344,20 @@ export function OrdersProfitTab() {
   const canEditCosts = canAdmin || canFinance;
 
 
+  const paidOnly = orderStatus === ORDERS_PAID_FILTER;
   const qc = useQueryClient();
   const { data: orders } = useQuery({
-    queryKey: ["orders-finance", scope.mode, from, to],
+    queryKey: ["orders-finance", scope.mode, from, to, paidOnly],
     queryFn: async () => {
+      if (paidOnly) {
+        // "Orders Paid": the selected period applies to the Shopify archive
+        // date (Cairo days), whatever the Date Scope mode.
+        const range = archivedAtRangeUtc(from, to);
+        return (await supabase.from("orders").select("*")
+          .not("shopify_archived_at", "is", null)
+          .gte("shopify_archived_at", range.gte).lt("shopify_archived_at", range.lt)
+          .order("shopify_archived_at", { ascending: false })).data ?? [];
+      }
       if (scope.mode === "collected_date") {
         return (await supabase.from("orders").select("*")
           .not("collected_at", "is", null)
@@ -398,15 +411,11 @@ export function OrdersProfitTab() {
       itemsByOrder.set(item.order_id, existing);
     }
 
-    const paidOnly = orderStatus === ORDERS_PAID_FILTER;
-    const scoped = (orders ?? [])
-      .filter((o) => scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
+    return (orders ?? [])
+      .filter((o) => paidOnly || scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
       .filter((o) =>
-        paidOnly ? isPaidOrArchivedOrder(o) : orderStatus === "all" || o.order_status === orderStatus,
-      );
-    if (paidOnly) scoped.sort(byShopifyCreatedDesc);
-
-    return scoped
+        paidOnly ? isCashCollectedOrder(o) : orderStatus === "all" || o.order_status === orderStatus,
+      )
       .filter((o) => city === "all" || o.city === city)
       .map((o) => {
         const cancelled = isCancelledOrder(o);
@@ -437,6 +446,8 @@ export function OrdersProfitTab() {
           order_number: o.order_number,
           order_status: o.order_status,
           shopify_created_at: o.shopify_created_at,
+          shopify_archived_at: o.shopify_archived_at,
+          displayDate: paidOnly ? o.shopify_archived_at : o.shopify_created_at,
           collected_at: o.collected_at,
           selling,
           cost,
@@ -450,7 +461,7 @@ export function OrdersProfitTab() {
           net,
         };
       });
-  }, [orders, financeItems, orderStatus, city, scope]);
+  }, [orders, financeItems, orderStatus, paidOnly, city, scope]);
 
   const totals = useMemo(() => {
     const t = { selling: 0, cost: 0, gross: 0, shipping: 0, packaging: 0, kashierFees: 0, net: 0 };
