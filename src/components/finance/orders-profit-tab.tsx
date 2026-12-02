@@ -52,6 +52,7 @@ type Row = {
   order_number: string | null;
   order_status: string | null;
   shopify_created_at: string | null;
+  collected_at: string | null;
   selling: number | null;
   cost: number | null;
   knownCost: number;
@@ -436,6 +437,7 @@ export function OrdersProfitTab() {
           order_number: o.order_number,
           order_status: o.order_status,
           shopify_created_at: o.shopify_created_at,
+          collected_at: o.collected_at,
           selling,
           cost,
           knownCost,
