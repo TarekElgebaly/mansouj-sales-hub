@@ -1716,6 +1716,7 @@ export type Database = {
           order_status: string | null
           outstanding: number | null
           received: number | null
+          shopify_archived: boolean | null
         }
         ComputedFields: never
         Relationships: []
