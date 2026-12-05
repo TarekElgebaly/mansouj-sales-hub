@@ -102,14 +102,14 @@ CREATE TABLE IF NOT EXISTS public.order_refunds (
 CREATE INDEX IF NOT EXISTS order_refunds_order_idx ON public.order_refunds(order_id);
 CREATE INDEX IF NOT EXISTS order_refunds_processed_idx ON public.order_refunds(refund_processed_at);
 
+GRANT SELECT ON public.order_refunds TO authenticated;
+GRANT ALL ON public.order_refunds TO service_role;
 ALTER TABLE public.order_refunds ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "order_refunds read finance ops" ON public.order_refunds;
 CREATE POLICY "order_refunds read finance ops" ON public.order_refunds
   FOR SELECT TO authenticated
   USING (public.can_finance(auth.uid()) OR public.can_ops(auth.uid()));
 -- No INSERT/UPDATE/DELETE policies: only the server (service role) writes refunds.
-GRANT SELECT ON public.order_refunds TO authenticated;
-GRANT ALL ON public.order_refunds TO service_role;
 
 -- 5. Failed-order register for isolation and retries.
 CREATE TABLE IF NOT EXISTS public.shopify_order_sync_failures (
@@ -124,13 +124,13 @@ CREATE TABLE IF NOT EXISTS public.shopify_order_sync_failures (
 CREATE INDEX IF NOT EXISTS shopify_order_sync_failures_open_idx
   ON public.shopify_order_sync_failures(last_failed_at) WHERE resolved_at IS NULL;
 
+GRANT SELECT ON public.shopify_order_sync_failures TO authenticated;
+GRANT ALL ON public.shopify_order_sync_failures TO service_role;
 ALTER TABLE public.shopify_order_sync_failures ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "sync failures read ops" ON public.shopify_order_sync_failures;
 CREATE POLICY "sync failures read ops" ON public.shopify_order_sync_failures
   FOR SELECT TO authenticated
   USING (public.can_ops(auth.uid()));
-GRANT SELECT ON public.shopify_order_sync_failures TO authenticated;
-GRANT ALL ON public.shopify_order_sync_failures TO service_role;
 
 -- 5b. Short leases so a webhook, a manual sync and the scheduled job never
 --     write the same order (or run the same sync) at the same time.
@@ -139,10 +139,10 @@ CREATE TABLE IF NOT EXISTS public.sync_leases (
   holder text NOT NULL,
   expires_at timestamptz NOT NULL
 );
-ALTER TABLE public.sync_leases ENABLE ROW LEVEL SECURITY;
--- No policies: only the server (service role) uses leases, through the functions below.
 REVOKE ALL ON public.sync_leases FROM anon, authenticated;
 GRANT ALL ON public.sync_leases TO service_role;
+ALTER TABLE public.sync_leases ENABLE ROW LEVEL SECURITY;
+-- No policies: only the server (service role) uses leases, through the functions below.
 
 CREATE OR REPLACE FUNCTION public.claim_sync_lease(p_key text, p_holder text, p_seconds integer)
 RETURNS boolean
@@ -200,14 +200,14 @@ CREATE TABLE IF NOT EXISTS public.app_secrets (
   value text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-ALTER TABLE public.app_secrets ENABLE ROW LEVEL SECURITY;
--- No policies at all: app users can never read or write it through the API.
 REVOKE ALL ON public.app_secrets FROM PUBLIC;
 DO $$ BEGIN
   REVOKE ALL ON public.app_secrets FROM anon, authenticated;
   GRANT ALL ON public.app_secrets TO service_role;
 EXCEPTION WHEN undefined_object THEN NULL;
 END $$;
+ALTER TABLE public.app_secrets ENABLE ROW LEVEL SECURITY;
+-- No policies at all: app users can never read or write it through the API.
 
 INSERT INTO public.app_secrets (name, value)
 VALUES ('order_sync_cron_secret',
