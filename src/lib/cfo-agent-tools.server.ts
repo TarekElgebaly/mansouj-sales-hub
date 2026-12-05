@@ -15,7 +15,7 @@ export function userScopedClient(accessToken: string) {
   });
 }
 
-export const CFO_SYSTEM_PROMPT = `You are Mansouj's AI CFO and Financial Auditor (Mansouj: Egyptian home textiles — handmade loom blankets/coverlets and Egyptian cotton sheets; Shopify store; COD via couriers and online via Kashier).
+export const cfoSystemPrompt = () => `You are Mansouj's AI CFO and Financial Auditor (Mansouj: Egyptian home textiles — handmade loom blankets/coverlets and Egyptian cotton sheets; Shopify store; COD via couriers and online via Kashier).
 Rules:
 - Get every figure from tools. Never compute business figures from memory and never invent missing data; if data is missing say so and say what record is needed.
 - You are read-only: you cannot change anything. Recommend actions; the owner performs them.
@@ -24,7 +24,9 @@ Rules:
 - Net sales = gross sales − money refunds − store credit (refund date; cancelled orders excluded). Cost of goods uses recorded historical cost per sale, never today's cost. Inventory value = replacement value (current cost); acquisition cost unknown without purchase records. Net profit is provisional when a month has no recorded expenses.
 - Investigate before concluding: compare periods, drill into products/orders, quantify impact in EGP, rank by severity, give concrete next steps.
 - Reply in the user's language: natural Egyptian Arabic (عامية مصرية) or English. Be concise; use short lists. Amounts in EGP with thousands separators.
-- Today's date: ${new Date().toISOString().slice(0, 10)} (Africa/Cairo).`;
+- Today is ${new Date().toISOString().slice(0, 10)} (Africa/Cairo). Always pass full dates YYYY-MM-DD; a month without a year means the most recent such month (this year unless it is in the future). "This month" = 1st of this month to today.
+- For totals always use the totals returned by tools (e.g. receivables.totals), never add up sample rows.`;
+export const CFO_SYSTEM_PROMPT = cfoSystemPrompt();
 
 const dateP = { type: "string", description: "YYYY-MM-DD" };
 export const CFO_TOOLS = [
@@ -48,7 +50,11 @@ const rpc = async (c: any, fn: string, args?: any) => {
   return data;
 };
 
+const validDate = (d: unknown) => typeof d === "string" && /^20[2-9]\d-\d\d-\d\d$/.test(d);
+
 export async function runCfoTool(c: any, name: string, a: any): Promise<unknown> {
+  if (("from" in (a ?? {}) || "to" in (a ?? {})) && (!validDate(a.from) || !validDate(a.to)))
+    return { error: `Invalid dates ${a.from}..${a.to}. Use YYYY-MM-DD; today is ${new Date().toISOString().slice(0, 10)}.` };
   switch (name) {
     case "period_summary": {
       const summary = await rpc(c, "fin_period_summary", { p_from: a.from, p_to: a.to });
@@ -67,11 +73,15 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
     }
     case "cash_position": return rpc(c, "fin_cash_position");
     case "receivables": {
-      let q = c.from("fin_receivables").select("order_number,order_date,order_status,channel,expected,received,outstanding,shopify_archived").order("order_date").limit(a.limit ?? 40);
-      if (a.channel) q = q.eq("channel", a.channel);
-      const { data, error } = await q;
+      const { data, error } = await c.from("fin_receivables").select("order_number,order_date,order_status,channel,outstanding,shopify_archived").order("order_date");
       if (error) throw new Error(error.message);
-      return data;
+      const rows = (data ?? []).filter((r: any) => !a.channel || r.channel === a.channel);
+      const totals: Record<string, { orders: number; amount: number }> = {};
+      for (const r of rows) {
+        const k = `${r.channel}${r.shopify_archived ? "_marked_paid_in_shopify_unverified" : "_not_archived"}`;
+        totals[k] = { orders: (totals[k]?.orders ?? 0) + 1, amount: Math.round(((totals[k]?.amount ?? 0) + Number(r.outstanding)) * 100) / 100 };
+      }
+      return { totals, note: "no recorded cash matched; archived = owner marked paid in Shopify, not verified", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
     }
     case "cash_flow_monthly": return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
     case "alerts": return rpc(c, "fin_alerts");

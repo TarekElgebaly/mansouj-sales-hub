@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { generateChatCompletion, GatewayError, type GeminiChatMessage } from "@lovable.dev/ai-gateway";
 import { requireRoles } from "@/lib/route-auth.server";
-import { CFO_SYSTEM_PROMPT, CFO_TOOLS, runCfoTool, userScopedClient } from "@/lib/cfo-agent-tools.server";
+import { cfoSystemPrompt, CFO_TOOLS, runCfoTool, userScopedClient } from "@/lib/cfo-agent-tools.server";
 
 // Lovable AI gateway (OpenAI-compatible chat completions). Efficient model with tool calling.
 export const CFO_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/cfo/agent")({
           .map((m): GeminiChatMessage => ({ role: m.role === "user" ? "user" : "assistant", content: m.content.slice(0, 4000) }));
         if (!history.length) return Response.json({ error: "No message" }, { status: 400 });
 
-        const messages: GeminiChatMessage[] = [{ role: "system", content: CFO_SYSTEM_PROMPT }, ...history];
+        const messages: GeminiChatMessage[] = [{ role: "system", content: cfoSystemPrompt() }, ...history];
         const tools = CFO_TOOLS.map((t) => ({ type: "function" as const, function: t }));
         const used: string[] = [];
         let usage = { prompt_tokens: 0, completion_tokens: 0 };
