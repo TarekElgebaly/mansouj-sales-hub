@@ -1,3 +1,4 @@
+import { fetchOrderTransactions, saveOrderPaymentTransactions } from "@/lib/order-payments.server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { calculatePackagingCost } from "@/lib/packaging-cost";
 import {
@@ -155,10 +156,7 @@ type RemovedOrderItemDebug = {
   reason: "removed_from_shopify_order" | "current_quantity_zero";
 };
 
-export type CustomerNameOutcome =
-  | "preserved_existing"
-  | "repaired_from_shopify"
-  | "still_unknown";
+export type CustomerNameOutcome = "preserved_existing" | "repaired_from_shopify" | "still_unknown";
 
 export type ShopifyOrderProcessResult = {
   orderId: string;
@@ -213,7 +211,10 @@ function defaultShippingCost(): number {
 }
 
 function normalizeStatus(value?: string | null): string {
-  return String(value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
 }
 
 function isShopifyClosedOrArchived(payload: ShopifyOrderPayload): boolean {
@@ -229,7 +230,7 @@ export function shopifyArchivedFields(payload: {
   const archived = isShopifyClosedOrArchived(payload as ShopifyOrderPayload);
   return {
     is_shopify_archived: archived,
-    shopify_archived_at: archived ? payload.closed_at ?? null : null,
+    shopify_archived_at: archived ? (payload.closed_at ?? null) : null,
   };
 }
 
@@ -240,20 +241,30 @@ function mapOrderStatus(payload: ShopifyOrderPayload): string {
     return "Cancelled";
   }
   if (fulfillmentStatus === "fulfilled") {
-    return financialStatus === "paid" && isShopifyClosedOrArchived(payload) ? "Delivered" : "Shipped";
+    return financialStatus === "paid" && isShopifyClosedOrArchived(payload)
+      ? "Delivered"
+      : "Shipped";
   }
-  if (fulfillmentStatus === "partially_fulfilled" || fulfillmentStatus === "partial") return "Ready";
+  if (fulfillmentStatus === "partially_fulfilled" || fulfillmentStatus === "partial")
+    return "Ready";
   if (!fulfillmentStatus || fulfillmentStatus === "unfulfilled") return "New";
   return "New";
 }
 
 function normalizeSku(value?: string | null): string {
-  return (value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+  return (value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
 }
 
-function lineItemEffectiveQuantity(line: ShopifyLineItem, preserveOriginalQuantity = false): number {
+function lineItemEffectiveQuantity(
+  line: ShopifyLineItem,
+  preserveOriginalQuantity = false,
+): number {
   if (preserveOriginalQuantity) return Math.max(0, Math.trunc(toNumber(line.quantity)));
-  if (line.current_quantity != null) return Math.max(0, Math.trunc(toNumber(line.current_quantity)));
+  if (line.current_quantity != null)
+    return Math.max(0, Math.trunc(toNumber(line.current_quantity)));
   return Math.max(0, Math.trunc(toNumber(line.quantity)));
 }
 
@@ -261,7 +272,11 @@ function lineItemSku(line: ShopifyLineItem): string {
   return line.sku || `shopify-variant-${line.variant_id ?? "unknown"}`;
 }
 
-function fallbackItemKey(sku: string, variant?: string | null, productName?: string | null): string {
+function fallbackItemKey(
+  sku: string,
+  variant?: string | null,
+  productName?: string | null,
+): string {
   return [
     normalizeSku(sku),
     (variant ?? "").trim().toLowerCase(),
@@ -300,7 +315,11 @@ function prepareLineItems(
   payload: ShopifyOrderPayload,
   orderNumber: string,
   preserveOriginalQuantities = false,
-): { currentItems: PreparedLineItem[]; zeroSkipped: number; zeroExamples: RemovedOrderItemDebug[] } {
+): {
+  currentItems: PreparedLineItem[];
+  zeroSkipped: number;
+  zeroExamples: RemovedOrderItemDebug[];
+} {
   const currentItems: PreparedLineItem[] = [];
   const zeroExamples: RemovedOrderItemDebug[] = [];
   let zeroSkipped = 0;
@@ -326,8 +345,7 @@ function prepareLineItems(
       }
     }
 
-    const color =
-      line.properties?.find((p) => p.name?.toLowerCase() === "color")?.value ?? null;
+    const color = line.properties?.find((p) => p.name?.toLowerCase() === "color")?.value ?? null;
     const size = line.properties?.find((p) => p.name?.toLowerCase() === "size")?.value ?? null;
 
     currentItems.push({
@@ -363,7 +381,8 @@ async function readExistingOrderItems(supabaseAdmin: any, orderId: string) {
     .select("id,sku,product_name,variant,quantity,unit_cost,shopify_line_item_id,cost_source")
     .eq("order_id", orderId);
   if (!full.error) return (full.data ?? []) as ExistingOrderItem[];
-  if (!isSchemaError(full.error)) throw new Error(`order_items inspect failed: ${full.error.message}`);
+  if (!isSchemaError(full.error))
+    throw new Error(`order_items inspect failed: ${full.error.message}`);
   const { data, error } = await supabaseAdmin
     .from("order_items")
     .select("id,sku,product_name,variant,quantity,unit_cost")
@@ -380,10 +399,7 @@ function activityTouchesPackagingCost(action: string | null | undefined, details
     const newValue = toNumber((details as Record<string, unknown>).new_packaging_cost);
     return Math.abs(oldValue - newValue) >= 0.005;
   }
-  return (
-    "packaging_cost" in details ||
-    "new_packaging_cost" in details
-  );
+  return "packaging_cost" in details || "new_packaging_cost" in details;
 }
 
 async function hasManualPackagingCostOverride(supabaseAdmin: any, orderId: string | null) {
@@ -424,7 +440,7 @@ function addCost(map: Map<string, number>, key: string | null | undefined, value
 
 function productFromVariantRelation(row: ShopifyVariantLike) {
   const relation = row.shopify_products;
-  return Array.isArray(relation) ? relation[0] ?? null : relation ?? null;
+  return Array.isArray(relation) ? (relation[0] ?? null) : (relation ?? null);
 }
 
 function cleanVariantTitle(value: string | null | undefined) {
@@ -450,9 +466,7 @@ async function enrichLineItemsWithCurrentShopifyProductData(
       )
       .in("shopify_variant_id", variantIds),
   );
-  const variantById = new Map(
-    variantRows.map((row) => [String(row.shopify_variant_id), row]),
-  );
+  const variantById = new Map(variantRows.map((row) => [String(row.shopify_variant_id), row]));
 
   for (const item of currentItems) {
     const row = item.variantId ? variantById.get(item.variantId) : null;
@@ -467,7 +481,9 @@ async function enrichLineItemsWithCurrentShopifyProductData(
     item.productName = media.productTitle || item.productName;
     item.variant = variantTitle ?? item.variant;
     item.productId = row.shopify_product_id ? String(row.shopify_product_id) : item.productId;
-    item.inventoryItemId = row.inventory_item_id ? String(row.inventory_item_id) : item.inventoryItemId;
+    item.inventoryItemId = row.inventory_item_id
+      ? String(row.inventory_item_id)
+      : item.inventoryItemId;
     item.barcode = row.barcode ?? item.barcode;
     item.productType = media.productType ?? product?.product_type ?? item.productType;
     item.imageUrl = media.imageUrl ?? item.imageUrl;
@@ -493,7 +509,11 @@ async function resolveLineItemCosts(
   for (const item of existingItems) {
     const cost = toNumber(item.unit_cost);
     if (cost <= 0) continue;
-    addCost(existingCostByFallback, fallbackItemKey(item.sku, item.variant, item.product_name), cost);
+    addCost(
+      existingCostByFallback,
+      fallbackItemKey(item.sku, item.variant, item.product_name),
+      cost,
+    );
     addCost(existingCostBySku, item.sku, cost);
     addCost(existingCostBySku, normalizeSku(item.sku), cost);
   }
@@ -646,23 +666,28 @@ async function fetchFullShopifyOrderPayload(shopifyOrderId: string) {
  * one payment method. Never throws: on failure the caller falls back to the
  * last listed method so the sync keeps going.
  */
-async function resolvePaymentGateway(payload: ShopifyOrderPayload): Promise<string | null> {
+async function resolvePaymentGateway(
+  payload: ShopifyOrderPayload,
+  prefetched?: ShopifyTransactionLike[] | null,
+): Promise<string | null> {
   if (!usesTransactionGateway(payload)) return legacyPaymentGateway(payload);
 
-  let transactions: ShopifyTransactionLike[] | null = null;
-  try {
-    const config = getShopifyAdminConfig();
-    if (!config.ok) throw new Error(config.error);
-    const url = `https://${config.domain}/admin/api/${config.apiVersion}/orders/${encodeURIComponent(String(payload.id))}/transactions.json`;
-    const res = await fetchShopifyWithRetry(url, shopifyHeaders(config.accessToken));
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    const json = (await res.json()) as { transactions?: ShopifyTransactionLike[] | null };
-    transactions = Array.isArray(json.transactions) ? json.transactions : [];
-  } catch (error) {
-    console.warn(
-      `Shopify transactions lookup failed for order ${String(payload.id)}; using last listed payment method.`,
-      error instanceof Error ? error.message : error,
-    );
+  let transactions: ShopifyTransactionLike[] | null = prefetched ?? null;
+  if (prefetched === undefined) {
+    try {
+      const config = getShopifyAdminConfig();
+      if (!config.ok) throw new Error(config.error);
+      const url = `https://${config.domain}/admin/api/${config.apiVersion}/orders/${encodeURIComponent(String(payload.id))}/transactions.json`;
+      const res = await fetchShopifyWithRetry(url, shopifyHeaders(config.accessToken));
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      const json = (await res.json()) as { transactions?: ShopifyTransactionLike[] | null };
+      transactions = Array.isArray(json.transactions) ? json.transactions : [];
+    } catch (error) {
+      console.warn(
+        `Shopify transactions lookup failed for order ${String(payload.id)}; using last listed payment method.`,
+        error instanceof Error ? error.message : error,
+      );
+    }
   }
   return derivePaymentGateway(payload.payment_gateway_names, transactions);
 }
@@ -703,9 +728,10 @@ async function insertOrderItemRows(supabaseAdmin: any, rows: Record<string, unkn
   const withoutIds = rows.filter((r) => r.shopify_line_item_id == null);
   let error: { message?: string; code?: string } | null = null;
   if (withIds.length) {
-    ({ error } = await supabaseAdmin
-      .from("order_items")
-      .upsert(withIds as never, { onConflict: "order_id,shopify_line_item_id", ignoreDuplicates: true }));
+    ({ error } = await supabaseAdmin.from("order_items").upsert(withIds as never, {
+      onConflict: "order_id,shopify_line_item_id",
+      ignoreDuplicates: true,
+    }));
   }
   if (!error && withoutIds.length) {
     ({ error } = await supabaseAdmin.from("order_items").insert(withoutIds as never));
@@ -733,12 +759,19 @@ const BASE_ORDER_ITEM_FIELDS = [
 
 async function updateOrderItemRow(supabaseAdmin: any, id: string, values: Record<string, unknown>) {
   const { order_id: _orderId, ...changes } = values;
-  const { error } = await supabaseAdmin.from("order_items").update(changes as never).eq("id", id);
+  const { error } = await supabaseAdmin
+    .from("order_items")
+    .update(changes as never)
+    .eq("id", id);
   if (!error) return;
   if (!isSchemaError(error)) throw new Error(`order_items update failed: ${error.message}`);
   const base: Record<string, unknown> = {};
-  for (const key of BASE_ORDER_ITEM_FIELDS) if (key !== "order_id" && key in values) base[key] = values[key];
-  const fallback = await supabaseAdmin.from("order_items").update(base as never).eq("id", id);
+  for (const key of BASE_ORDER_ITEM_FIELDS)
+    if (key !== "order_id" && key in values) base[key] = values[key];
+  const fallback = await supabaseAdmin
+    .from("order_items")
+    .update(base as never)
+    .eq("id", id);
   if (fallback.error) throw new Error(`order_items update failed: ${fallback.error.message}`);
 }
 
@@ -779,7 +812,10 @@ async function saveOrderRefunds(
       .upsert(rows as never, { onConflict: "shopify_refund_id" });
     if (error) {
       if (isSchemaError(error) || error.code === "42P01") {
-        console.warn("[refunds] order_refunds table not available yet; refunds not stored", error.message);
+        console.warn(
+          "[refunds] order_refunds table not available yet; refunds not stored",
+          error.message,
+        );
         return;
       }
       throw new Error(`order_refunds upsert failed: ${error.message}`);
@@ -857,7 +893,11 @@ export async function processShopifyOrder(payload: ShopifyOrderPayload) {
   }
 }
 
-function staleSkipResult(orderId: string, shopifyOrderId: string, orderNumber: string): ShopifyOrderProcessResult {
+function staleSkipResult(
+  orderId: string,
+  shopifyOrderId: string,
+  orderNumber: string,
+): ShopifyOrderProcessResult {
   return {
     orderId,
     shopifyOrderId,
@@ -886,18 +926,25 @@ async function readExistingOrder(supabaseAdmin: any, shopifyOrderId: string) {
     "id,shipping_cost,packaging_cost,order_status,delivered,confirmation_status,internal_notes,customer_full_name,phone,city,area,full_address,second_phone";
   const full = await supabaseAdmin
     .from("orders")
-    .select(`${base},shopify_updated_at`)
+    .select(`${base},shopify_updated_at,first_archived_at`)
     .eq("shopify_order_id", shopifyOrderId)
     .maybeSingle();
   if (!full.error) return full.data;
   if (!isSchemaError(full.error)) throw new Error(`order inspect failed: ${full.error.message}`);
-  const fallback = await supabaseAdmin.from("orders").select(base).eq("shopify_order_id", shopifyOrderId).maybeSingle();
+  const fallback = await supabaseAdmin
+    .from("orders")
+    .select(base)
+    .eq("shopify_order_id", shopifyOrderId)
+    .maybeSingle();
   if (fallback.error) throw new Error(`order inspect failed: ${fallback.error.message}`);
   return fallback.data;
 }
 
 /** True when the stored order reflects a newer Shopify update than this payload. */
-export function isStalePayload(payloadUpdatedAt: string | null | undefined, storedUpdatedAt: string | null | undefined) {
+export function isStalePayload(
+  payloadUpdatedAt: string | null | undefined,
+  storedUpdatedAt: string | null | undefined,
+) {
   if (!payloadUpdatedAt || !storedUpdatedAt) return false;
   const incoming = Date.parse(payloadUpdatedAt);
   const stored = Date.parse(storedUpdatedAt);
@@ -938,8 +985,7 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
     orderEmail,
     ship?.phone ?? bill?.phone ?? cust?.phone ?? payload.phone ?? null,
   ];
-  const resolvedName =
-    nameCandidates.map(nonEmpty).find((v) => v !== null) ?? null;
+  const resolvedName = nameCandidates.map(nonEmpty).find((v) => v !== null) ?? null;
 
   const phone =
     nonEmpty(ship?.phone) ??
@@ -950,10 +996,7 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
     null;
   const city = nonEmpty(ship?.city) ?? nonEmpty(bill?.city) ?? nonEmpty(custDefault?.city) ?? null;
   const area =
-    nonEmpty(ship?.province) ??
-    nonEmpty(bill?.province) ??
-    nonEmpty(custDefault?.province) ??
-    null;
+    nonEmpty(ship?.province) ?? nonEmpty(bill?.province) ?? nonEmpty(custDefault?.province) ?? null;
   const address =
     nonEmpty(fullName([ship?.address1, ship?.address2])) ??
     nonEmpty(fullName([bill?.address1, bill?.address2])) ??
@@ -1081,9 +1124,7 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
   }
 
   const preserveManualDelivered =
-    !shopifyDelivered &&
-    mappedOrderStatus !== "Cancelled" &&
-    existingOrder?.delivered === true;
+    !shopifyDelivered && mappedOrderStatus !== "Cancelled" && existingOrder?.delivered === true;
   const orderStatus = preserveManualDelivered ? "Delivered" : mappedOrderStatus;
   const isCancelled = orderStatus === "Cancelled";
 
@@ -1098,7 +1139,6 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
     existingOrder != null &&
     (fulfillmentBucket(previousOrderStatus) !== fulfillmentBucket(orderStatus) ||
       previousDelivered !== (orderStatus === "Delivered"));
-
 
   const { currentItems, zeroSkipped, zeroExamples } = prepareLineItems(
     payload,
@@ -1119,16 +1159,17 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
     if (lineErr) throw new Error(`order_items inspect failed: ${lineErr.message}`);
     existingLineCount = (lineRows ?? []).length;
   }
-  if (currentItems.length === 0 && (currentOrderTotal(payload, currentItems) > 0 || existingLineCount > 0)) {
+  if (
+    currentItems.length === 0 &&
+    (currentOrderTotal(payload, currentItems) > 0 || existingLineCount > 0)
+  ) {
     throw new Error(
       `Shopify order ${orderNumber} has no line_items in the Admin API response; refusing to save it without products.`,
     );
   }
 
   const totalSelling = isCancelled ? 0 : currentOrderTotal(payload, currentItems);
-  const shipCost = existingOrder
-    ? toNumber(existingOrder.shipping_cost)
-    : defaultShippingCost();
+  const shipCost = existingOrder ? toNumber(existingOrder.shipping_cost) : defaultShippingCost();
   const packagingCostTouched = await hasManualPackagingCostOverride(
     supabaseAdmin,
     existingOrder?.id ?? null,
@@ -1139,13 +1180,24 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
       ? toNumber(existingOrder.packaging_cost)
       : calculatedPackagingCost;
 
-  const paymentGateway = await resolvePaymentGateway(payload);
+  // Payment transactions are read for orders that are or were archived (collected),
+  // and stored by transaction id so collections follow real payment dates.
+  const needsPayments =
+    isShopifyClosedOrArchived(payload) || Boolean(existingOrder?.first_archived_at);
+  const paymentTxs = needsPayments ? await fetchOrderTransactions(shopifyOrderId) : undefined;
+  const paymentGateway = await resolvePaymentGateway(
+    payload,
+    paymentTxs === undefined ? undefined : (paymentTxs as ShopifyTransactionLike[] | null),
+  );
 
   const orderRow = {
     shopify_order_id: shopifyOrderId,
     order_number: orderNumber,
     shopify_created_at: payload.created_at ?? payload.processed_at ?? null,
-    order_date: (payload.created_at ?? payload.processed_at ?? new Date().toISOString()).slice(0, 10),
+    order_date: (payload.created_at ?? payload.processed_at ?? new Date().toISOString()).slice(
+      0,
+      10,
+    ),
     customer_id: customerId,
     customer_full_name: customerName,
     phone: finalPhone ?? "",
@@ -1158,13 +1210,16 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
     order_status: orderStatus,
     delivered: orderStatus === "Delivered",
     ...shopifyArchivedFields(payload),
-    internal_notes: existingOrder ? existingOrder.internal_notes : payload.note ?? null,
+    internal_notes: existingOrder ? existingOrder.internal_notes : (payload.note ?? null),
     total_selling_price: totalSelling,
     items_cost: 0,
     shipping_cost: shipCost,
     packaging_cost: packagingCost,
     tags: payload.tags
-      ? payload.tags.split(",").map((t) => t.trim()).filter(Boolean)
+      ? payload.tags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
       : [],
   };
 
@@ -1188,31 +1243,34 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
   currentItems.forEach((item, index) => todayCostByItem.set(item, todayCosts[index] ?? 0));
 
   const refunds = normalizeShopifyRefunds(shopifyOrderId, payload.refunds);
-  const plannedInputs: Array<PlannedLineInput & { source: PreparedLineItem }> = currentItems.map((item) => ({
-    source: item,
-    lineItemId: item.lineItemId,
-    adminGraphqlApiId: item.adminGraphqlApiId,
-    sku: item.sku,
-    originalSku: item.originalSku,
-    productName: item.productName,
-    variant: item.variant,
-    originalQuantity: item.originalQuantity,
-    currentQuantity: item.quantity,
-    unitSellingPrice: item.unitSellingPrice,
-    variantId: item.variantId,
-    productId: item.productId,
-    barcode: item.barcode,
-    productType: item.productType,
-    imageUrl: item.imageUrl,
-    color: item.color,
-    size: item.size,
-  }));
+  const plannedInputs: Array<PlannedLineInput & { source: PreparedLineItem }> = currentItems.map(
+    (item) => ({
+      source: item,
+      lineItemId: item.lineItemId,
+      adminGraphqlApiId: item.adminGraphqlApiId,
+      sku: item.sku,
+      originalSku: item.originalSku,
+      productName: item.productName,
+      variant: item.variant,
+      originalQuantity: item.originalQuantity,
+      currentQuantity: item.quantity,
+      unitSellingPrice: item.unitSellingPrice,
+      variantId: item.variantId,
+      productId: item.productId,
+      barcode: item.barcode,
+      productType: item.productType,
+      imageUrl: item.imageUrl,
+      color: item.color,
+      size: item.size,
+    }),
+  );
 
   const plan = planOrderLines(plannedInputs, existingItems as ExistingLineRow[], {
     orderId,
     shopifyOrderId,
     now: new Date().toISOString(),
-    currentCost: (line) => todayCostByItem.get((line as PlannedLineInput & { source: PreparedLineItem }).source) ?? 0,
+    currentCost: (line) =>
+      todayCostByItem.get((line as PlannedLineInput & { source: PreparedLineItem }).source) ?? 0,
     refundedQtyByLine: refundedQuantityByLine(refunds),
     noRestockQtyByLine: noRestockQuantityByLine(refunds),
     isCancelled,
@@ -1253,6 +1311,8 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
   if (costUpdateErr) throw new Error(`order cost recalc failed: ${costUpdateErr.message}`);
 
   await saveOrderRefunds(supabaseAdmin, orderId, payload, refunds);
+  if (paymentTxs !== undefined)
+    await saveOrderPaymentTransactions(supabaseAdmin, orderId, shopifyOrderId, paymentTxs);
 
   const orderItemsUpdated = plan.updated;
   const orderItemsInserted = plan.inserted;

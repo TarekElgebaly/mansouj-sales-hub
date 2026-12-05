@@ -1,5 +1,9 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
-import { runPayrollSnapshot, runScheduledIncrementalSync } from "./run-incremental-sync";
+import {
+  runPaymentsBackfill,
+  runPayrollSnapshot,
+  runScheduledIncrementalSync,
+} from "./run-incremental-sync";
 
 export const shopifyOrderSync = createWorkflow({
   id: "shopify-order-sync",
@@ -23,6 +27,13 @@ export const shopifyOrderSync = createWorkflow({
     meta: {
       title: "Lock sales-based salaries",
       description: `Refreshes this month's sales-based salaries (Karim: 3.5% of last month's delivered sales) until day 10 (Cairo), then locks them from day 11. One database call; never fails the order sync.`,
+    },
+  });
+  await ctx.step("payments-backfill", () => runPaymentsBackfill(), {
+    timeout: 240000,
+    meta: {
+      title: "Read payment history of archived orders",
+      description: `One-time catch-up, up to 300 orders per run: stores Shopify payment transactions and archive/unarchive events for archived orders that were never read, so collections use real payment dates. Does nothing once every order is read; never fails the order sync.`,
     },
   });
   return sync;

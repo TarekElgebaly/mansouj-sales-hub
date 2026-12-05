@@ -54,12 +54,32 @@
             "timeoutMs": 60000
           }
         }
+      },
+      {
+        "id": "node-2",
+        "label": "Read payment history of archived orders",
+        "step": {
+          "stepId": "payments-backfill",
+          "description": "One-time catch-up, up to 300 orders per run: stores Shopify payment transactions and archive/unarchive events for archived orders that were never read, so collections use real payment dates. Does nothing once every order is read; never fails the order sync.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 240000
+          }
+        }
       }
     ],
     "edges": [
       {
         "source": "node-0",
         "target": "node-1",
+        "order": {}
+      },
+      {
+        "source": "node-1",
+        "target": "node-2",
         "order": {}
       }
     ],

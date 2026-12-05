@@ -55,3 +55,18 @@ export async function runPayrollSnapshot(): Promise<{
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** Catch-up read of payment transactions/archive events for archived orders (never throws). */
+export async function runPaymentsBackfill(): Promise<{
+  ok: boolean;
+  processed?: number;
+  error?: string;
+}> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { backfillOrderPayments } = await import("@/lib/order-payments.server");
+    return await backfillOrderPayments(supabaseAdmin, 300);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
