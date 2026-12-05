@@ -538,6 +538,45 @@ export type Database = {
           },
         ]
       }
+      fin_payroll_snapshots: {
+        Row: {
+          amount: number
+          basis_amount: number | null
+          basis_month: string | null
+          employee_id: string
+          final: boolean
+          month: string
+          taken_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          basis_amount?: number | null
+          basis_month?: string | null
+          employee_id: string
+          final?: boolean
+          month: string
+          taken_at?: string
+        }
+        Update: {
+          amount?: number
+          basis_amount?: number | null
+          basis_month?: string | null
+          employee_id?: string
+          final?: boolean
+          month?: string
+          taken_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_payroll_snapshots_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_purchase_lines: {
         Row: {
           color: string | null
@@ -2576,6 +2615,7 @@ export type Database = {
           basis_month: string
           basis_net_sales: number
           employee_id: string
+          locked: boolean
           name: string
           pay_basis: string
           pay_rate: number
@@ -2583,10 +2623,20 @@ export type Database = {
           sort_order: number
         }[]
       }
+      fin_payroll_month_live: {
+        Args: { p_month: string }
+        Returns: {
+          amount: number
+          basis_amount: number
+          basis_month: string
+          employee_id: string
+        }[]
+      }
       fin_payroll_period: {
         Args: { p_from: string; p_to: string }
         Returns: number
       }
+      fin_payroll_snapshot: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_payroll_total: { Args: { p_month: string }; Returns: number }
       fin_period_summary: {
         Args: { p_from: string; p_to: string }

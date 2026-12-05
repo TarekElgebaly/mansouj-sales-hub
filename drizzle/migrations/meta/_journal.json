@@ -113,6 +113,13 @@
       "when": 1796484575637,
       "tag": "0015_payroll_delivered_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796485029360,
+      "tag": "0016_payroll_lock_day10",
+      "breakpoints": true
     }
   ]
 }
