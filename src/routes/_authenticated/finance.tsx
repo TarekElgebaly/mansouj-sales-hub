@@ -12,6 +12,7 @@ import { OrdersProfitTab } from "@/components/finance/orders-profit-tab";
 import { ExpensesTab } from "@/components/finance/expenses-tab";
 import { PayrollTab } from "@/components/finance/payroll-tab";
 import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
+import { AuditTab } from "@/components/finance/audit-tab";
 import { PeriodProvider, PeriodFilter } from "@/components/finance/period-filter";
 import { supabase } from "@/integrations/supabase/client";
 import { useFinanceLock } from "@/hooks/use-finance-lock";
@@ -67,11 +68,13 @@ function FinancePage() {
             <TabsTrigger value="expenses">Expenses</TabsTrigger>
             <TabsTrigger value="payroll">Payroll</TabsTrigger>
             <TabsTrigger value="pl">Profit &amp; Loss</TabsTrigger>
+            <TabsTrigger value="audit">Engine &amp; Audit</TabsTrigger>
           </TabsList>
           <TabsContent value="orders" className="mt-4"><OrdersProfitTab /></TabsContent>
           <TabsContent value="expenses" className="mt-4"><ExpensesTab /></TabsContent>
           <TabsContent value="payroll" className="mt-4"><PayrollTab /></TabsContent>
           <TabsContent value="pl" className="mt-4"><ProfitLossTab /></TabsContent>
+          <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
         </Tabs>
       </PeriodProvider>
     </AppShell>
