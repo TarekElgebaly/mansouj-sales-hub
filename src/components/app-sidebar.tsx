@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-  LayoutDashboard, ShoppingBag, Users, Package, MapPin, DollarSign, Sparkles,
+  LayoutDashboard, ShoppingBag, Users, Package, MapPin, Sparkles,
   RefreshCw, FileUp, Settings as SettingsIcon, LogOut,
 } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
@@ -15,7 +15,6 @@ const items = [
   { title: "Customers", url: "/customers", icon: Users },
   { title: "Inventory", url: "/inventory", icon: Package },
   { title: "Areas", url: "/areas", icon: MapPin },
-  { title: "Finance", url: "/finance", icon: DollarSign },
   { title: "AI CFO", url: "/ai-cfo", icon: Sparkles },
 ] as const;
 
