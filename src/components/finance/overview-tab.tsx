@@ -151,7 +151,7 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
         <h3 className="mb-2 font-semibold">الأرصدة الحالية · Current balances <span className="text-xs font-normal text-muted-foreground">(as of today, not period totals)</span></h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Kpi ar="الكاش والبنك المتاح" en="Available cash & bank" value={K?.verified_cash} missing={K && !hasCashAccounts ? "مش متسجل · not recorded" : undefined} onClick={() => onNavigate("cash", "cash")} />
-          <Kpi ar="كاش عند شركات الشحن" en="Outstanding COD" value={K?.receivables?.cod_with_couriers} note={K ? `${K.receivables.cod_orders} orders · اتسلّم ومش مؤرشف` : undefined} onClick={() => onNavigate("cash", "cash")} />
+          <Kpi ar="متوقع من شركات الشحن" en="Expected courier collections" value={K?.receivables?.cod_with_couriers} note={K ? `${K.receivables.cod_orders} orders · اتشحن ولسه متأرشفش` : undefined} onClick={() => onNavigate("cash", "cash")} />
           <Kpi ar="تحويلات كاشير جاية" en="Upcoming Kashier" value={kashier.data?.upcoming} note={kashier.data ? `${kashier.data.upcomingDays} payout day(s)` : undefined} badge={{ text: "متوقع", tone: "info" }} onClick={() => onNavigate("cash", "cash")} />
           <Kpi ar="تحويلات كاشير متأخرة" en="Overdue Kashier" value={kashier.data?.overdue} note={kashier.data ? `${kashier.data.overdueDays} day(s) بعد 5 ديسمبر` : undefined} badge={kashier.data?.overdue ? { text: "متأخر", tone: "warn" } : undefined} onClick={() => onNavigate("cash", "cash")} />
           <Kpi ar="قيمة المخزون (سعر الاستبدال)" en="Inventory, replacement cost" value={I?.replacement_value} note={I ? `${I.units_on_hand} units` : undefined} onClick={() => onNavigate("profit", "products")} />
