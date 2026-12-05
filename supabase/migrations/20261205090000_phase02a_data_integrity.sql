@@ -108,6 +108,8 @@ CREATE POLICY "order_refunds read finance ops" ON public.order_refunds
   FOR SELECT TO authenticated
   USING (public.can_finance(auth.uid()) OR public.can_ops(auth.uid()));
 -- No INSERT/UPDATE/DELETE policies: only the server (service role) writes refunds.
+GRANT SELECT ON public.order_refunds TO authenticated;
+GRANT ALL ON public.order_refunds TO service_role;
 
 -- 5. Failed-order register for isolation and retries.
 CREATE TABLE IF NOT EXISTS public.shopify_order_sync_failures (
@@ -127,6 +129,8 @@ DROP POLICY IF EXISTS "sync failures read ops" ON public.shopify_order_sync_fail
 CREATE POLICY "sync failures read ops" ON public.shopify_order_sync_failures
   FOR SELECT TO authenticated
   USING (public.can_ops(auth.uid()));
+GRANT SELECT ON public.shopify_order_sync_failures TO authenticated;
+GRANT ALL ON public.shopify_order_sync_failures TO service_role;
 
 -- 5b. Short leases so a webhook, a manual sync and the scheduled job never
 --     write the same order (or run the same sync) at the same time.
@@ -137,6 +141,8 @@ CREATE TABLE IF NOT EXISTS public.sync_leases (
 );
 ALTER TABLE public.sync_leases ENABLE ROW LEVEL SECURITY;
 -- No policies: only the server (service role) uses leases, through the functions below.
+REVOKE ALL ON public.sync_leases FROM anon, authenticated;
+GRANT ALL ON public.sync_leases TO service_role;
 
 CREATE OR REPLACE FUNCTION public.claim_sync_lease(p_key text, p_holder text, p_seconds integer)
 RETURNS boolean
@@ -181,11 +187,36 @@ SELECT
   (SELECT max(shopify_created_at) FROM public.orders) AS newest_order_at,
   (SELECT expires_at FROM public.sync_leases WHERE lease_key = 'run:orders_sync' AND expires_at > now()) AS sync_running_until,
   (SELECT count(*) FROM public.order_items WHERE line_status = 'unmatched') AS unmatched_lines;
+GRANT SELECT ON public.order_sync_health TO authenticated;
+GRANT SELECT ON public.order_sync_health TO service_role;
 
 -- 7. Scheduled reconciliation every 15 minutes (fallback to webhooks).
---    The shared secret is generated here, inside the database, and stored in
---    Supabase Vault as 'order_sync_cron_secret'. Nobody types or sees it: the
---    job reads it from Vault, and the app checks it with the function below.
+--    The shared secret is generated here, inside the database, and kept in a
+--    private schema that the API does not expose (no grants to anon or
+--    authenticated). Nobody types or sees it: the job reads it from there and
+--    the app checks it with the function below (service role only).
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC;
+DO $$ BEGIN
+  REVOKE ALL ON SCHEMA private FROM anon, authenticated;
+EXCEPTION WHEN undefined_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS private.app_secrets (
+  name text PRIMARY KEY,
+  value text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON private.app_secrets FROM PUBLIC;
+DO $$ BEGIN
+  REVOKE ALL ON private.app_secrets FROM anon, authenticated;
+EXCEPTION WHEN undefined_object THEN NULL;
+END $$;
+
+INSERT INTO private.app_secrets (name, value)
+VALUES ('order_sync_cron_secret',
+        replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
+ON CONFLICT (name) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION public.verify_order_sync_secret(p_secret text)
 RETURNS boolean
@@ -193,12 +224,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $fn$
 DECLARE
   expected text;
 BEGIN
-  BEGIN
-    SELECT decrypted_secret INTO expected FROM vault.decrypted_secrets
-    WHERE name = 'order_sync_cron_secret' LIMIT 1;
-  EXCEPTION WHEN OTHERS THEN
-    RETURN false;
-  END;
+  SELECT value INTO expected FROM private.app_secrets
+  WHERE name = 'order_sync_cron_secret' LIMIT 1;
   RETURN expected IS NOT NULL AND p_secret IS NOT NULL AND length(p_secret) = length(expected)
     AND p_secret = expected;
 END
@@ -212,30 +239,6 @@ END $$;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name = 'order_sync_cron_secret') THEN
-    PERFORM vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'order_sync_cron_secret',
-      'Phase 02A: shared secret for the scheduled Shopify order reconciliation job');
-  END IF;
-EXCEPTION WHEN OTHERS THEN
-  RAISE NOTICE 'Vault not available: order_sync_cron_secret not created (%).', SQLERRM;
-END $$;
-
-DO $$
-DECLARE
-  has_secret boolean := false;
-BEGIN
-  BEGIN
-    SELECT EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name = 'order_sync_cron_secret')
-      INTO has_secret;
-  EXCEPTION WHEN OTHERS THEN
-    has_secret := false;
-  END;
-
-  IF NOT has_secret THEN
-    RAISE NOTICE 'order_sync_cron_secret not in Vault: order reconciliation job not scheduled';
-    RETURN;
-  END IF;
-
   BEGIN
     PERFORM cron.unschedule('shopify-order-reconciliation')
     WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'shopify-order-reconciliation');
@@ -251,13 +254,15 @@ BEGIN
         headers := jsonb_build_object(
           'Content-Type', 'application/json',
           'x-order-sync-secret',
-          (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'order_sync_cron_secret')
+          (SELECT value FROM private.app_secrets WHERE name = 'order_sync_cron_secret')
         ),
         body := '{"mode":"incremental"}'::jsonb,
         timeout_milliseconds := 120000
       );
     $cmd$
   );
+EXCEPTION WHEN invalid_schema_name OR undefined_function OR undefined_table THEN
+  RAISE NOTICE 'pg_cron / pg_net not available: order reconciliation job not scheduled (%).', SQLERRM;
 END $$;
 
 NOTIFY pgrst, 'reload schema';
