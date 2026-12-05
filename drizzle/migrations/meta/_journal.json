@@ -36,6 +36,13 @@
       "when": 1796468450076,
       "tag": "0004_phase03_cfo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796468741431,
+      "tag": "0005_phase03_receivables_paid_rule",
+      "breakpoints": true
     }
   ]
 }
