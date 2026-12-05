@@ -190,7 +190,8 @@ SELECT
 GRANT SELECT ON public.order_sync_health TO authenticated;
 GRANT SELECT ON public.order_sync_health TO service_role;
 
--- 7. Scheduled reconciliation every 15 minutes (fallback to webhooks).
+-- 7. Scheduled reconciliation every hour at :07 (fallback to webhooks; Lovable
+--    Cloud does not allow sub-hourly pg_cron jobs).
 --    The shared secret is generated here, inside the database, and kept in
 --    public.app_secrets behind RLS with no policies and no grants to anon or
 --    authenticated. Nobody types or sees it: the job reads it from there and
@@ -243,7 +244,7 @@ BEGIN
 
   PERFORM cron.schedule(
     'shopify-order-reconciliation',
-    '*/15 * * * *',
+    '7 * * * *',
     $cmd$
       SELECT net.http_post(
         url := 'https://project--54c2d0ec-24bc-4ff6-b063-403855dbdef4.lovable.app/api/shopify/sync-orders',
