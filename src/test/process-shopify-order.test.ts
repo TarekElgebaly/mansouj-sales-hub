@@ -56,7 +56,7 @@ function order(opts: {
       id: l.id,
       sku: l.sku,
       title: l.title ?? `Product ${l.sku}`,
-      variant_title: null,
+      variant_title: (l as any).variant ?? null,
       quantity: l.qty,
       current_quantity: l.current ?? l.qty,
       price: String(l.price),
@@ -651,5 +651,37 @@ describe("legacy rows after a SKU rename in Shopify", () => {
     o.updated_at = new Date(Date.now() + 60_000).toISOString();
     await processShopifyOrder(o);
     expect(items().filter((r) => r.line_status === "unmatched").map((r) => r.id).sort()).toEqual(["x1", "x2"]);
+  });
+});
+
+describe("legacy rows — grouped and name/variant re-linking", () => {
+  const seedLegacy = async (lines: any[], legacy: any[]) => {
+    const o = order({ lines, total: 1000 });
+    await processShopifyOrder(o);
+    db.rows("order_items").length = 0;
+    db.seed("order_items", legacy.map((r) => ({ order_id: theOrder().id, ...r })));
+    o.updated_at = new Date(Date.now() + 60_000).toISOString();
+    await processShopifyOrder(o);
+  };
+
+  it("L3. same product twice with one historical cost: both re-linked, no new rows", async () => {
+    setProductCost("JER - OF120", 1350);
+    await seedLegacy(
+      [{ id: 31, sku: "JER - OF120", qty: 1, price: 2600 }, { id: 32, sku: "JER - OF120", qty: 1, price: 2600 }],
+      [{ id: "a", sku: "JER 120 - OF", quantity: 1, unit_cost: 1225 }, { id: "b", sku: "JER 120 - OF", quantity: 1, unit_cost: 1225 }],
+    );
+    expect(items()).toHaveLength(2);
+    expect(items().every((r) => r.unit_cost === 1225 && r.line_status === "active" && r.shopify_line_item_id)).toBe(true);
+  });
+
+  it("L4. SKU fully renamed, same product name and variant parts in another order: re-linked", async () => {
+    setProductCost("SAT-DU600 - WH240", 3500);
+    await seedLegacy(
+      [{ id: 41, sku: "SAT-DU600 - WH240", title: "Sateen Duvet Cover Set 600 TC", variant: "White / 240*260", qty: 1, price: 6000 } as any],
+      [{ id: "s1", sku: "Sateen - DCWHK600", product_name: "Sateen Duvet Cover Set 600 TC", variant: "240*260 / White", quantity: 1, unit_cost: 3165 }],
+    );
+    // the payload's variant label is "White / 240*260" in Shopify today
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toMatchObject({ id: "s1", unit_cost: 3165, cost_source: "recorded_unverified", shopify_line_item_id: "41" });
   });
 });
