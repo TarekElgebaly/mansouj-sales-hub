@@ -5,7 +5,7 @@ await db.exec(`
 CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$; CREATE ROLE authenticated;
 CREATE FUNCTION public.can_ops(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
 CREATE FUNCTION public.can_finance(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
-CREATE TABLE public.orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), shopify_created_at timestamptz);
+CREATE TABLE public.orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), shopify_created_at timestamptz, total_selling_price numeric(12,2));
 CREATE TABLE public.order_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid);
 CREATE TABLE public.shopify_sync_settings (id int PRIMARY KEY);
 CREATE TABLE public.shopify_sync_runs (sync_type text, status text, started_at timestamptz);

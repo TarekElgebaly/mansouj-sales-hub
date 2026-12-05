@@ -1,23 +1,36 @@
 // Pure planner for an order's line items on every Shopify sync/webhook.
 //
 // Phase 02A rules:
-// 1. Historical cost is protected. A line that already has a cost keeps it,
-//    whatever today's product cost is. Today's cost is used only for a line
-//    seen for the first time.
-// 2. A line that exists but has no cost (0) is NOT silently filled with today's
-//    cost: it stays 0 and is flagged `missing`, so a person can decide.
-// 3. Lines are never dropped because they were refunded or edited to 0. They
-//    stay with quantity = current quantity (0), plus original and refunded
-//    quantities, so history is kept and totals match Shopify.
-// 4. Matching is by Shopify line item id first, then by SKU/variant/title.
-//    Each stored row is matched at most once, so re-running a sync updates the
-//    same rows instead of creating duplicates.
+// 1. Historical cost is protected. A line that already has a cost keeps it and
+//    keeps its provenance label, whatever today's product cost is.
+// 2. Cost provenance has four labels and the code never upgrades a label:
+//      verified_historical  — set only by an approved manual verification, never here
+//      recorded_unverified  — a cost stored before Phase 02A; kept, accuracy unknown
+//      current_cost_estimate — today's product cost, used for a line seen the first time
+//      missing              — no cost
+//    An estimate stays an estimate on every later sync.
+// 3. A stored line with no cost (0) is NOT filled with today's cost: it stays
+//    `missing` so a person can decide.
+// 4. Lines are never deleted by sync. A stored row that matches no Shopify line
+//    is flagged `unmatched` and left untouched for review. Refunded or edited
+//    lines stay with quantity = current quantity (0) plus original/refunded counts.
+// 5. Matching is by Shopify line item id first, then SKU/variant/title. Each
+//    stored row is matched at most once, so repeated syncs never duplicate lines.
+// 6. Cost of goods counts current units plus units refunded WITHOUT restock
+//    ("no_restock"): goods that did not come back are not reversed out of cost.
 
 export type CostSource =
-  | "historical_preserved" // kept from an earlier save
-  | "shopify_cost_at_order_time" // first seen within the fresh window: today's cost ≈ order-time cost
-  | "current_cost_backfill" // first seen long after the order: today's cost is an estimate
-  | "missing"; // no reliable cost
+  | "verified_historical"
+  | "recorded_unverified"
+  | "current_cost_estimate"
+  | "missing";
+
+const KNOWN_SOURCES = new Set<CostSource>([
+  "verified_historical",
+  "recorded_unverified",
+  "current_cost_estimate",
+  "missing",
+]);
 
 export type PlannedLineInput = {
   lineItemId: string | null;
@@ -53,14 +66,13 @@ export type ExistingLineRow = {
 export type PlanOptions = {
   orderId: string;
   shopifyOrderId: string;
-  orderCreatedAt: string | null;
   now: string;
   /** Today's product cost for a line, 0 when unknown. Used only for new lines. */
   currentCost: (line: PlannedLineInput) => number;
   refundedQtyByLine: Map<string, number>;
+  /** Units refunded with restock_type "no_restock", per Shopify line id. */
+  noRestockQtyByLine?: Map<string, number>;
   isCancelled: boolean;
-  /** Days after order creation within which today's cost counts as order-time cost. */
-  freshWindowDays?: number;
 };
 
 export type PlannedRow = {
@@ -71,32 +83,25 @@ export type PlannedRow = {
 
 export type LinePlan = {
   rows: PlannedRow[];
-  deleteIds: string[];
+  /** Stored rows that match no Shopify line: flagged, never deleted. */
+  unmatchedIds: string[];
   itemsCost: number;
   inserted: number;
   updated: number;
   withCost: number;
   missingCost: number;
   costsPreserved: number;
+  estimatedCosts: number;
+  /** Legacy rows matched by SKU/title where candidates had different costs. */
+  ambiguousMatches: number;
 };
 
 export function normalizeSku(value?: string | null): string {
-  return (value ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, "");
+  return (value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");
 }
 
-function fallbackKey(
-  sku: string | null | undefined,
-  variant?: string | null,
-  name?: string | null,
-) {
-  return [
-    normalizeSku(sku),
-    (variant ?? "").trim().toLowerCase(),
-    (name ?? "").trim().toLowerCase(),
-  ].join("|");
+function fallbackKey(sku: string | null | undefined, variant?: string | null, name?: string | null) {
+  return [normalizeSku(sku), (variant ?? "").trim().toLowerCase(), (name ?? "").trim().toLowerCase()].join("|");
 }
 
 function num(value: unknown): number {
@@ -104,27 +109,29 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function planOrderLines(
-  lines: PlannedLineInput[],
-  existing: ExistingLineRow[],
-  opts: PlanOptions,
-): LinePlan {
-  const freshDays = opts.freshWindowDays ?? 7;
-  const orderAgeDays = opts.orderCreatedAt
-    ? (Date.parse(opts.now) - Date.parse(opts.orderCreatedAt)) / 86_400_000
-    : Number.POSITIVE_INFINITY;
-
+export function planOrderLines(lines: PlannedLineInput[], existing: ExistingLineRow[], opts: PlanOptions): LinePlan {
   const unused = new Set(existing.map((row) => row.id));
   const byLineId = new Map<string, ExistingLineRow>();
   for (const row of existing) {
     if (row.shopify_line_item_id) byLineId.set(String(row.shopify_line_item_id), row);
   }
+  let ambiguousMatches = 0;
 
   const take = (row: ExistingLineRow | undefined | null) => {
     if (!row || !unused.has(row.id)) return null;
     unused.delete(row.id);
     return row;
   };
+
+  const pickFrom = (candidates: ExistingLineRow[]) => {
+    if (!candidates.length) return null;
+    const costs = new Set(candidates.map((c) => num(c.unit_cost)));
+    if (candidates.length > 1 && costs.size > 1) ambiguousMatches++;
+    return take(candidates[0]);
+  };
+
+  const legacyCompatible = (row: ExistingLineRow, line: PlannedLineInput) =>
+    unused.has(row.id) && !(row.shopify_line_item_id && line.lineItemId && row.shopify_line_item_id !== line.lineItemId);
 
   const findExisting = (line: PlannedLineInput): ExistingLineRow | null => {
     if (line.lineItemId) {
@@ -135,30 +142,19 @@ export function planOrderLines(
       fallbackKey(line.sku, line.variant, line.productName),
       fallbackKey(line.originalSku ?? line.sku, line.variant, line.productName),
     ]);
-    for (const row of existing) {
-      if (!unused.has(row.id)) continue;
-      if (
-        row.shopify_line_item_id &&
-        line.lineItemId &&
-        row.shopify_line_item_id !== line.lineItemId
-      )
-        continue;
-      if (keys.has(fallbackKey(row.sku, row.variant, row.product_name))) return take(row);
-    }
+    const byKey = existing.filter(
+      (row) => legacyCompatible(row, line) && keys.has(fallbackKey(row.sku, row.variant, row.product_name)),
+    );
+    if (byKey.length) return pickFrom(byKey);
     const skus = new Set([normalizeSku(line.sku), normalizeSku(line.originalSku)]);
     skus.delete("");
-    for (const row of existing) {
-      if (!unused.has(row.id)) continue;
-      if (
-        row.shopify_line_item_id &&
-        line.lineItemId &&
-        row.shopify_line_item_id !== line.lineItemId
-      )
-        continue;
-      if (skus.has(normalizeSku(row.sku)) && (row.variant ?? "") === (line.variant ?? ""))
-        return take(row);
-    }
-    return null;
+    const bySku = existing.filter(
+      (row) =>
+        legacyCompatible(row, line) &&
+        skus.has(normalizeSku(row.sku)) &&
+        (row.variant ?? "") === (line.variant ?? ""),
+    );
+    return pickFrom(bySku);
   };
 
   const rows: PlannedRow[] = [];
@@ -168,6 +164,7 @@ export function planOrderLines(
   let withCost = 0;
   let missingCost = 0;
   let costsPreserved = 0;
+  let estimatedCosts = 0;
 
   for (const line of lines) {
     const match = findExisting(line);
@@ -179,27 +176,30 @@ export function planOrderLines(
 
     if (match && storedCost > 0) {
       unitCost = storedCost;
-      costSource =
-        match.cost_source && match.cost_source !== "missing"
-          ? (match.cost_source as CostSource)
-          : "historical_preserved";
+      const stored = match.cost_source as CostSource | null | undefined;
+      // Keep the stored label (an estimate stays an estimate). Rows saved before
+      // Phase 02A have no label: their cost is recorded but unverified.
+      costSource = stored && KNOWN_SOURCES.has(stored) && stored !== "missing" ? stored : "recorded_unverified";
       costsPreserved++;
     } else if (!match) {
       const today = num(opts.currentCost(line));
       if (today > 0) {
         unitCost = today;
-        costSource =
-          orderAgeDays <= freshDays ? "shopify_cost_at_order_time" : "current_cost_backfill";
+        costSource = "current_cost_estimate";
         costSetAt = opts.now;
+        estimatedCosts++;
       }
     }
-    // match && storedCost <= 0 → stays missing on purpose (rule 2)
+    // match && storedCost <= 0 → stays missing on purpose (rule 3)
 
     if (unitCost > 0) withCost++;
     else missingCost++;
 
     const currentQty = Math.max(0, Math.trunc(line.currentQuantity));
-    const refundedQty = line.lineItemId ? (opts.refundedQtyByLine.get(line.lineItemId) ?? 0) : 0;
+    const originalQty = Math.max(0, Math.trunc(line.originalQuantity));
+    const refundedQty = line.lineItemId ? opts.refundedQtyByLine.get(line.lineItemId) ?? 0 : 0;
+    const noRestockQty = line.lineItemId ? opts.noRestockQtyByLine?.get(line.lineItemId) ?? 0 : 0;
+    const costQty = Math.min(originalQty || currentQty + noRestockQty, currentQty + noRestockQty);
 
     const values: Record<string, unknown> = {
       order_id: opts.orderId,
@@ -217,11 +217,13 @@ export function planOrderLines(
       color: line.color ?? null,
       size: line.size ?? null,
       quantity: currentQty,
-      original_quantity: Math.max(0, Math.trunc(line.originalQuantity)),
+      original_quantity: originalQty,
       refunded_quantity: refundedQty,
+      cogs_quantity: costQty,
       unit_selling_price: line.unitSellingPrice,
       unit_cost: unitCost,
       cost_source: costSource,
+      line_status: "active",
     };
     if (costSetAt) values.cost_set_at = costSetAt;
 
@@ -229,17 +231,19 @@ export function planOrderLines(
     if (match) updated++;
     else inserted++;
 
-    if (!opts.isCancelled) itemsCost += currentQty * unitCost;
+    if (!opts.isCancelled) itemsCost += costQty * unitCost;
   }
 
   return {
     rows,
-    deleteIds: Array.from(unused),
+    unmatchedIds: Array.from(unused),
     itemsCost: Math.round(itemsCost * 100) / 100,
     inserted,
     updated,
     withCost,
     missingCost,
     costsPreserved,
+    estimatedCosts,
+    ambiguousMatches,
   };
 }

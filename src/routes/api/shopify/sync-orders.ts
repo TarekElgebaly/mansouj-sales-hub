@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { processShopifyOrder, type ShopifyOrderPayload } from "@/lib/shopify-webhook.server";
+import {
+  claimSyncLease,
+  processShopifyOrder,
+  releaseSyncLease,
+  type ShopifyOrderPayload,
+} from "@/lib/shopify-webhook.server";
 import {
   getShopifyAdminAccessToken,
   getShopifyApiVersion,
@@ -215,8 +220,9 @@ async function recordSyncOutcomes(
   supabaseAdmin: any,
   failures: Map<string, { orderNumber: string | null; error: string }>,
   successes: Set<string>,
-) {
+): Promise<boolean> {
   const now = new Date().toISOString();
+  let failuresRecorded = failures.size === 0;
   try {
     if (failures.size) {
       const ids = Array.from(failures.keys());
@@ -240,6 +246,7 @@ async function recordSyncOutcomes(
         .from("shopify_order_sync_failures")
         .upsert(rows, { onConflict: "shopify_order_id" });
       if (error) console.warn("[sync-orders] could not record failures", error.message);
+      else failuresRecorded = true;
     }
     if (successes.size) {
       const { error } = await (supabaseAdmin as any)
@@ -252,6 +259,7 @@ async function recordSyncOutcomes(
   } catch (e) {
     console.warn("[sync-orders] failure bookkeeping skipped", e);
   }
+  return failuresRecorded;
 }
 
 export const Route = createFileRoute("/api/shopify/sync-orders")({
@@ -267,6 +275,16 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
         const syncSuccesses = new Set<string>();
         let retriedOk = 0;
         let retriedFailed = 0;
+        // Phase 02A: one order sync at a time (scheduled, manual or retry).
+        const runHolder = `${startedByCron ? "cron" : "manual"}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const runLease = await claimSyncLease(supabaseAdmin, "run:orders_sync", runHolder, 900);
+        if (runLease === "busy") {
+          return Response.json(
+            { ok: false, skipped: true, error: "An order sync is already running. Try again in a few minutes." },
+            { status: 409 },
+          );
+        }
+        try {
 
         const startedAt = new Date().toISOString();
         let finishedAt = startedAt;
@@ -826,9 +844,11 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
           // Phase 02A: every page was fetched, and failed orders are recorded for
           // retry, so the checkpoint moves forward even on a partial run.
           for (const id of syncFailures.keys()) syncSuccesses.delete(id);
-          await recordSyncOutcomes(supabaseAdmin, syncFailures, syncSuccesses);
+          const failuresRecorded = await recordSyncOutcomes(supabaseAdmin, syncFailures, syncSuccesses);
+          // The checkpoint only moves past failed orders once they are safely
+          // recorded for retry; otherwise the next run covers them again.
           const nextCursor =
-            mode === "incremental"
+            mode === "incremental" && failuresRecorded
               ? nextOrderSyncCursor({ cursorBefore, cursorAfter, completedAllPages: true })
               : cursorBefore;
           const errorMessage = errors.length ? errors.slice(0, 5).join(" | ") : null;
@@ -956,6 +976,9 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
             } as never)
             .eq("id", 1);
           return Response.json({ ok: false, error: msg }, { status: 500 });
+        }
+        } finally {
+          if (runLease === "claimed") await releaseSyncLease(supabaseAdmin, "run:orders_sync", runHolder);
         }
       },
     },

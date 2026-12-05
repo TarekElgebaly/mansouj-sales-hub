@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   enqueueInventoryRefresh,
   isDuplicateWebhookDelivery,
+  recordWebhookDelivery,
   scheduleOpportunisticFlush,
 } from "@/lib/inventory-refresh-queue.server";
 
@@ -76,6 +77,7 @@ export const Route = createFileRoute("/api/inventory/refresh-from-order-event")(
           });
         }
 
+        await recordWebhookDelivery(supabaseAdmin, eventId, `manual:${eventType}`, orderId);
         const res = await enqueueInventoryRefresh(supabaseAdmin, {
           variantIds: variantIds as (string | number)[],
           inventoryItemIds: inventoryItemIds as (string | number)[],

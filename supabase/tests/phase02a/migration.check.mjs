@@ -10,7 +10,7 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
 // Stub of the live schema (columns as read from the live database on 2026-12-05).
 await db.exec(`
 CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$;
-CREATE ROLE authenticated; CREATE ROLE anon;
+CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
 CREATE TYPE public.app_role AS ENUM ('admin','operations','finance','shipping','viewer');
 CREATE TABLE public.user_roles (user_id uuid, role public.app_role);
 CREATE FUNCTION public.has_role(_u uuid, _r public.app_role) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_u AND role=_r) $$;
@@ -87,6 +87,48 @@ await check("no cron job is created when the Vault secret is absent", async () =
   // vault/cron schemas do not exist here: the guarded block must have skipped quietly (already proven by apply success).
   const r = await db.query(`SELECT count(*)::int n FROM pg_namespace WHERE nspname='cron'`);
   assert.equal(r.rows[0].n, 0);
+});
+
+await check("leases: a second holder is refused until the first releases or expires", async () => {
+  const q = (sql) => db.query(sql).then((r) => Object.values(r.rows[0])[0]);
+  assert.equal(await q(`SELECT claim_sync_lease('run:orders_sync','a',60)`), true);
+  assert.equal(await q(`SELECT claim_sync_lease('run:orders_sync','b',60)`), false);
+  assert.equal(await q(`SELECT claim_sync_lease('run:orders_sync','a',60)`), true); // same holder renews
+  await db.exec(`SELECT release_sync_lease('run:orders_sync','b')`); // wrong holder: no effect
+  assert.equal(await q(`SELECT claim_sync_lease('run:orders_sync','b',60)`), false);
+  await db.exec(`SELECT release_sync_lease('run:orders_sync','a')`);
+  assert.equal(await q(`SELECT claim_sync_lease('run:orders_sync','b',60)`), true);
+  await db.exec(`UPDATE sync_leases SET expires_at = now() - interval '1 second'`);
+  assert.equal(await q(`SELECT claim_sync_lease('run:orders_sync','c',60)`), true); // expired lease can be taken
+});
+
+await check("lease functions are not executable by app users (anon/authenticated)", async () => {
+  const r = await db.query(`SELECT has_function_privilege('authenticated','public.claim_sync_lease(text,text,integer)','EXECUTE') a, has_function_privilege('anon','public.claim_sync_lease(text,text,integer)','EXECUTE') b, has_function_privilege('service_role','public.claim_sync_lease(text,text,integer)','EXECUTE') c`);
+  assert.deepEqual([r.rows[0].a, r.rows[0].b, r.rows[0].c], [false, false, true]);
+});
+
+await check("line upsert on (order_id, shopify_line_item_id) works and keeps the first row's cost", async () => {
+  const ins = `INSERT INTO order_items(order_id, sku, product_name, shopify_line_item_id, unit_cost) VALUES ('00000000-0000-0000-0000-000000000001','Y','Y','888', %s) ON CONFLICT (order_id, shopify_line_item_id) DO NOTHING`;
+  await db.exec(ins.replace('%s','500')); await db.exec(ins.replace('%s','900'));
+  const r = await db.query(`SELECT count(*)::int n, max(unit_cost)::numeric c FROM order_items WHERE shopify_line_item_id='888'`);
+  assert.equal(r.rows[0].n, 1); assert.equal(Number(r.rows[0].c), 500);
+});
+
+await check("legacy rows without a line id are unaffected by the unique key", async () => {
+  await db.exec(`INSERT INTO order_items(order_id, sku, product_name) VALUES ('00000000-0000-0000-0000-000000000001','L','L'),('00000000-0000-0000-0000-000000000001','L','L')`);
+});
+
+await check("cost_source and line_status accept only the documented values", async () => {
+  await assert.rejects(db.exec(`UPDATE order_items SET cost_source='shopify_cost_at_order_time'`));
+  await assert.rejects(db.exec(`UPDATE order_items SET line_status='deleted'`));
+  await db.exec(`UPDATE order_items SET cost_source='recorded_unverified' WHERE shopify_line_item_id='888'`);
+});
+
+await check("no triggers added and no existing policy changed", async () => {
+  const t = await db.query(`SELECT count(*)::int n FROM pg_trigger WHERE NOT tgisinternal`);
+  assert.equal(t.rows[0].n, 0);
+  const p = await db.query(`SELECT count(*)::int n FROM pg_policies WHERE tablename IN ('orders','order_items','shopify_sync_settings')`);
+  assert.equal(p.rows[0].n, 0); // stub tables had none; the migration added none to existing tables
 });
 
 for (const [s, n] of results) console.log(s, "-", n);

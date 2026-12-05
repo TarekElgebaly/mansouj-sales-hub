@@ -74,8 +74,7 @@ const requestedUrls: string[] = [];
 const fixedOrders = new Map<string, any>();
 
 beforeEach(() => {
-  db.tables.clear();
-  db.writes = [];
+  db.reset();
   requestedUrls.length = 0;
   fixedOrders.clear();
   db.seed("shopify_sync_settings", [
@@ -177,4 +176,40 @@ describe("sync-orders route — Phase 02A", () => {
     expect(requestedUrls.some((u) => /orders\/2\.json/.test(u))).toBe(false);
     expect(db.rows("shopify_order_sync_failures")[0].attempts).toBe(1);
   });
+});
+
+describe("sync-orders route — Phase 02A final checks", () => {
+  it("overlapping runs: a second run while one is active is refused (409), nothing written", async () => {
+    db.leases.set("run:orders_sync", { holder: "manual-run", expires: Date.now() + 600_000 });
+    const res = await POST({ request: cronRequest() });
+    expect(res.status).toBe(409);
+    expect(db.rows("orders")).toHaveLength(0);
+    expect(db.rows("shopify_sync_runs")).toHaveLength(0);
+  });
+
+  it("the run lease is released after a run, so the next scheduled run proceeds", async () => {
+    await POST({ request: cronRequest() });
+    expect(db.leases.has("run:orders_sync")).toBe(false);
+    expect((await POST({ request: cronRequest() })).status).toBe(200);
+  });
+
+  it("if a failed order cannot be recorded, the checkpoint does not move past it", async () => {
+    db.failNext = { table: "shopify_order_sync_failures", op: "upsert" };
+    await POST({ request: cronRequest() });
+    expect(db.rows("shopify_sync_settings")[0].last_orders_sync_cursor).toBe("2026-12-01T00:00:00.000Z");
+    expect(db.rows("orders").map((o) => o.order_number).sort()).toEqual(["#6401", "#6402"]); // good orders still saved
+  });
+
+  it("a busy order (held by a webhook) is recorded as a failure and retried, not lost", async () => {
+    db.leases.set("order:3", { holder: "webhook", expires: Date.now() + 60_000 });
+    await POST({ request: cronRequest() });
+    const failed = db.rows("shopify_order_sync_failures").map((f) => f.shopify_order_id).sort();
+    expect(failed).toEqual(["2", "3"]);
+    db.leases.delete("order:3");
+    for (const f of db.rows("shopify_order_sync_failures")) f.last_failed_at = new Date(Date.now() - 10 * 60_000).toISOString();
+    fixedOrders.set("3", shopOrder(3, "#6402", "2026-12-04T14:18:49Z")); // Shopify still has it
+    shopifyOrders = []; // nothing new in the window: only the retry can bring it in
+    await POST({ request: cronRequest() });
+    expect(db.rows("orders").map((o) => o.order_number)).toContain("#6402");
+  }, 20_000);
 });

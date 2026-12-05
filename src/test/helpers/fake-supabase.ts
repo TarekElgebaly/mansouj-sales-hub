@@ -16,6 +16,39 @@ export class FakeDb {
   missingColumns = new Map<string, Set<string>>();
   missingTables = new Set<string>();
   writes: Array<{ table: string; op: string; count: number }> = [];
+  /** Fail the next matching write once: simulates a database error mid-order. */
+  failNext: { table: string; op: string; message?: string } | null = null;
+  leases = new Map<string, { holder: string; expires: number }>();
+  rpcAvailable = true;
+
+  async rpc(name: string, args: Record<string, any>) {
+    if (!this.rpcAvailable) {
+      return { data: null, error: { code: "PGRST202", message: `Could not find the function public.${name}` } };
+    }
+    const now = Date.now();
+    if (name === "claim_sync_lease") {
+      const cur = this.leases.get(args.p_key);
+      if (cur && cur.expires > now && cur.holder !== args.p_holder) return { data: false, error: null };
+      this.leases.set(args.p_key, { holder: args.p_holder, expires: now + args.p_seconds * 1000 });
+      return { data: true, error: null };
+    }
+    if (name === "release_sync_lease") {
+      const cur = this.leases.get(args.p_key);
+      if (cur && cur.holder === args.p_holder) this.leases.delete(args.p_key);
+      return { data: null, error: null };
+    }
+    return { data: null, error: { message: `unknown rpc ${name}` } };
+  }
+
+  reset() {
+    this.tables.clear();
+    this.missingColumns.clear();
+    this.missingTables.clear();
+    this.writes = [];
+    this.failNext = null;
+    this.leases.clear();
+    this.rpcAvailable = true;
+  }
 
   rows(table: string): Row[] {
     if (!this.tables.has(table)) this.tables.set(table, []);
@@ -65,10 +98,12 @@ class Query implements PromiseLike<{ data: any; error: any }> {
     this.payload = values;
     return this;
   }
-  upsert(rows: any, opts?: { onConflict?: string }) {
+  private ignoreDuplicates = false;
+  upsert(rows: any, opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
     this.op = "upsert";
     this.payload = rows;
     this.onConflict = opts?.onConflict ?? "id";
+    this.ignoreDuplicates = Boolean(opts?.ignoreDuplicates);
     return this;
   }
   delete() {
@@ -148,6 +183,11 @@ class Query implements PromiseLike<{ data: any; error: any }> {
     }
     const table = this.db.rows(this.table);
     const match = (r: Row) => this.filters.every((f) => f(r));
+    const fail = this.db.failNext;
+    if (fail && fail.table === this.table && fail.op === this.op) {
+      this.db.failNext = null;
+      return { data: null, error: { code: "XX000", message: fail.message ?? "simulated database failure" } };
+    }
 
     if (this.op === "select") {
       if (this.selectCols && this.selectCols !== "*") {
@@ -191,9 +231,10 @@ class Query implements PromiseLike<{ data: any; error: any }> {
       for (const r of list) {
         const err = this.checkColumns(Object.keys(r));
         if (err) return { data: null, error: err };
-        const existing = table.find((t) => keys.every((k) => t[k] === r[k]));
+        // NULLs never conflict, as in Postgres unique indexes.
+        const existing = table.find((t) => keys.every((k) => t[k] != null && t[k] === r[k]));
         if (existing) {
-          Object.assign(existing, r);
+          if (!this.ignoreDuplicates) Object.assign(existing, r);
           out.push(existing);
         } else {
           const row = { id: newId(), ...r };

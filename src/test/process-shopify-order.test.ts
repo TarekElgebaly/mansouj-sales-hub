@@ -5,7 +5,11 @@ import { FakeDb } from "./helpers/fake-supabase";
 const db = new FakeDb();
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
 
-const { processShopifyOrder } = await import("../lib/shopify-webhook.server");
+process.env.SHOPIFY_SHOP_DOMAIN = "mansouj-test.myshopify.com";
+process.env.SHOPIFY_ALLOWED_ADMIN_DOMAINS = "mansouj-test.myshopify.com";
+process.env.SHOPIFY_ADMIN_ACCESS_TOKEN = "test-token";
+
+const { processShopifyOrder, OrderBusyError } = await import("../lib/shopify-webhook.server");
 
 type Line = {
   id: number;
@@ -99,16 +103,13 @@ const items = () => db.rows("order_items");
 const theOrder = () => db.rows("orders")[0];
 
 beforeEach(() => {
-  db.tables.clear();
-  db.missingColumns.clear();
-  db.missingTables.clear();
-  db.writes = [];
+  db.reset();
   setProductCost("BLK-1", 1000);
   setProductCost("SHT-1", 400);
 });
 
 describe("processShopifyOrder — Phase 02A", () => {
-  it("1. new order: creates the order and its lines with today's cost as order-time cost", async () => {
+  it("1. new order: lines get today's cost, labelled as an estimate (not verified)", async () => {
     await processShopifyOrder(
       order({ lines: [{ id: 1, sku: "BLK-1", qty: 2, price: 3000 }], total: 6000 }),
     );
@@ -119,7 +120,7 @@ describe("processShopifyOrder — Phase 02A", () => {
     expect(items()[0]).toMatchObject({
       shopify_line_item_id: "1",
       unit_cost: 1000,
-      cost_source: "shopify_cost_at_order_time",
+      cost_source: "current_cost_estimate",
       quantity: 2,
     });
   });
@@ -266,7 +267,7 @@ describe("processShopifyOrder — Phase 02A", () => {
     );
     expect(items()[0].unit_cost).toBe(before.unit);
     expect(theOrder().items_cost).toBe(before.itemsCost);
-    expect(items()[0].cost_source).toBe("shopify_cost_at_order_time");
+    expect(items()[0].cost_source).toBe("current_cost_estimate"); // an estimate stays an estimate
   });
 
   it("9b. legacy rows saved before Phase 02A (no line id) keep their cost", async () => {
@@ -300,7 +301,7 @@ describe("processShopifyOrder — Phase 02A", () => {
       id: "li-legacy",
       unit_cost: 800,
       shopify_line_item_id: "1",
-      cost_source: "historical_preserved",
+      cost_source: "recorded_unverified",
     });
   });
 
@@ -368,7 +369,7 @@ describe("processShopifyOrder — Phase 02A", () => {
     expect(db.rows("orders")).toHaveLength(1);
     expect(items()).toHaveLength(1);
     expect(db.rows("order_refunds")).toHaveLength(1);
-    expect(items()[0].cost_source).toBe("current_cost_backfill"); // old order first seen late: marked as estimate
+    expect(items()[0].cost_source).toBe("current_cost_estimate"); // never presented as verified
   });
 
   it("17. manual operational data is preserved", async () => {
@@ -436,6 +437,97 @@ describe("processShopifyOrder — Phase 02A", () => {
         financial: "refunded",
       }),
     );
+    expect(items()).toHaveLength(1);
+  });
+});
+
+describe("Phase 02A final checks — line safety, provenance, concurrency, failures", () => {
+  it("unmatched legacy lines are flagged for review, never deleted, and left out of cost", async () => {
+    db.seed("orders", [{ id: "o-1", shopify_order_id: "1001", order_number: "#9001", shipping_cost: 200, packaging_cost: 0, delivered: false }]);
+    db.seed("order_items", [
+      { id: "li-keep", order_id: "o-1", sku: "BLK-1", product_name: "Product BLK-1", variant: null, quantity: 1, unit_cost: 900 },
+      { id: "li-old", order_id: "o-1", sku: "OLD-SKU", product_name: "Renamed product", variant: null, quantity: 1, unit_cost: 777 },
+    ]);
+    await processShopifyOrder(order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }));
+    expect(items()).toHaveLength(2);
+    const old = items().find((r) => r.id === "li-old")!;
+    expect(old).toMatchObject({ line_status: "unmatched", unit_cost: 777, quantity: 1 }); // untouched apart from the flag
+    expect(theOrder().items_cost).toBe(900);
+  });
+
+  it("an incomplete Shopify payload (no lines) never wipes an order that has saved lines", async () => {
+    await processShopifyOrder(order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }));
+    const before = JSON.stringify(items());
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ order: { id: 1001, line_items: [] } }), { status: 200 }));
+    const broken = order({ lines: [], total: 0, current: 0 });
+    broken.line_items = [];
+    await expect(processShopifyOrder(broken)).rejects.toThrow(/no line_items/);
+    expect(JSON.stringify(items())).toBe(before);
+    vi.unstubAllGlobals();
+  });
+
+  it("units refunded without restock stay in cost of goods (not reversed)", async () => {
+    await processShopifyOrder(order({
+      lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 }], total: 6000, current: 3000, financial: "partially_refunded",
+      refunds: [refund(950, 3000, [{ line: 1, qty: 1, restock: "no_restock" }])],
+    }));
+    expect(items()[0]).toMatchObject({ quantity: 1, refunded_quantity: 1, cogs_quantity: 2 });
+    expect(theOrder().items_cost).toBe(2000);
+  });
+
+  it("an older Shopify payload never overwrites a newer saved state", async () => {
+    const newer = order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000, financial: "paid", fulfillment: "fulfilled" });
+    newer.updated_at = "2026-12-05T10:00:00Z";
+    await processShopifyOrder(newer);
+    const statusAfterNewer = theOrder().order_status;
+    const older = order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000, financial: "pending", fulfillment: null });
+    older.updated_at = "2026-12-05T09:00:00Z";
+    const result = await processShopifyOrder(older);
+    expect(result.skipped_stale).toBe(true);
+    expect(theOrder().order_status).toBe(statusAfterNewer);
+    expect(theOrder().shopify_updated_at).toBe("2026-12-05T10:00:00Z");
+  });
+
+  it("two requests for the same order at once are serialised: one order, one line", async () => {
+    const payload = order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 });
+    await Promise.all([processShopifyOrder(payload), processShopifyOrder(payload)]);
+    expect(db.rows("orders")).toHaveLength(1);
+    expect(items()).toHaveLength(1);
+    expect(db.leases.size).toBe(0); // released
+  });
+
+  it("an order held by another request is reported busy, so it is retried later", async () => {
+    db.leases.set("order:1001", { holder: "someone-else", expires: Date.now() + 60_000 });
+    await expect(
+      processShopifyOrder(order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 })),
+    ).rejects.toBeInstanceOf(OrderBusyError);
+    expect(db.rows("orders")).toHaveLength(0);
+  }, 15_000);
+
+  it("a database failure mid-order fails the order; re-processing converges with no duplicates", async () => {
+    const payload = order({
+      lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 }], total: 6000, current: 3000,
+      financial: "partially_refunded", refunds: [refund(960, 3000, [{ line: 1, qty: 1 }])],
+    });
+    db.failNext = { table: "order_refunds", op: "upsert" };
+    await expect(processShopifyOrder(payload)).rejects.toThrow(/order_refunds upsert failed/);
+    expect(db.leases.size).toBe(0); // lease released even on failure
+    db.failNext = { table: "order_items", op: "update" };
+    await expect(processShopifyOrder(payload)).rejects.toThrow(/order_items update failed/);
+    await processShopifyOrder(payload); // retry
+    expect(db.rows("orders")).toHaveLength(1);
+    expect(items()).toHaveLength(1);
+    expect(db.rows("order_refunds")).toHaveLength(1);
+    expect(theOrder()).toMatchObject({ total_selling_price: 3000, items_cost: 1000, total_refunded: 3000 });
+  });
+
+  it("before the migration (no lease functions, no new columns) orders still save", async () => {
+    db.rpcAvailable = false;
+    db.missingColumns.set("orders", new Set(["shopify_updated_at", "original_total_price", "total_refunded", "refund_status"]));
+    db.missingColumns.set("order_items", new Set(["shopify_line_item_id", "line_status", "cogs_quantity", "cost_source", "original_quantity", "refunded_quantity", "cost_set_at", "shopify_order_id"]));
+    await processShopifyOrder(order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }));
+    await processShopifyOrder(order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }));
+    expect(db.rows("orders")).toHaveLength(1);
     expect(items()).toHaveLength(1);
   });
 });

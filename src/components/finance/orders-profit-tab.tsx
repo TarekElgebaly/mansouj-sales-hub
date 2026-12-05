@@ -381,7 +381,9 @@ export function OrdersProfitTab() {
         const slice = orderIds.slice(i, i + 200);
         const { data, error } = await supabase
           .from("order_items")
-          .select("id,order_id,sku,product_name,variant,quantity,unit_cost")
+          // "*" so the Phase 02A columns (cogs_quantity, line_status) are read
+          // when present, without failing before the migration is applied.
+          .select("*")
           .in("order_id", slice);
         if (error) throw new Error(error.message);
         rows.push(...(data ?? []));
@@ -423,9 +425,14 @@ export function OrdersProfitTab() {
         let knownCost = 0;
         const missingCostItems: string[] = [];
         for (const item of orderItems) {
-          const qty = Number(item.quantity ?? 0);
+          // Phase 02A: lines flagged "unmatched" are kept for review, not counted.
+          if (item.line_status === "unmatched") continue;
+          // Cost quantity includes units refunded without restock (see order-line-plan).
+          const qty = Number(item.cogs_quantity ?? item.quantity ?? 0);
           const unitCost = Number(item.unit_cost ?? 0);
           const safeQty = Number.isFinite(qty) ? qty : 0;
+          // A line fully refunded or edited out (quantity 0) has no cost to count.
+          if (safeQty === 0) continue;
           if (!cancelled && (!Number.isFinite(unitCost) || unitCost <= 0)) {
             missingCostItems.push(itemLabel(item));
             continue;

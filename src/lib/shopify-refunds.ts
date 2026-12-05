@@ -118,7 +118,7 @@ export function normalizeShopifyRefunds(
       lines.push({
         shopify_line_item_id: String(rli.line_item_id),
         quantity: qty,
-        restock_type: rli.restock_type ?? null,
+        restock_type: rli.restock_type ? String(rli.restock_type).toLowerCase() : null,
         subtotal: round2(num(rli.subtotal)),
       });
     }
@@ -152,6 +152,22 @@ export function refundedQuantityByLine(refunds: NormalizedRefund[]): Map<string,
   const map = new Map<string, number>();
   for (const refund of refunds) {
     for (const line of refund.line_items) {
+      map.set(line.shopify_line_item_id, (map.get(line.shopify_line_item_id) ?? 0) + line.quantity);
+    }
+  }
+  return map;
+}
+
+/**
+ * Units refunded with restock_type "no_restock", per Shopify line item id.
+ * These goods did not come back, so their cost is not reversed out of COGS
+ * until Phase 02B defines the accounting rule.
+ */
+export function noRestockQuantityByLine(refunds: NormalizedRefund[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const refund of refunds) {
+    for (const line of refund.line_items) {
+      if (line.restock_type !== "no_restock") continue;
       map.set(line.shopify_line_item_id, (map.get(line.shopify_line_item_id) ?? 0) + line.quantity);
     }
   }
