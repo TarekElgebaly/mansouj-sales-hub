@@ -417,6 +417,13 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -470,6 +477,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
+            columns: ["matched_order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_intake_logs_matched_order_id_fkey"
             columns: ["matched_order_id"]
@@ -573,6 +587,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -602,6 +623,13 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_notes_order_id_fkey"
             columns: ["order_id"]
@@ -671,6 +699,13 @@ export type Database = {
           transactions?: NonNullable<Json>
         }
         Relationships: [
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_refunds_order_id_fkey"
             columns: ["order_id"]
@@ -1409,6 +1444,38 @@ export type Database = {
       }
     }
     Views: {
+      fin_order_facts: {
+        Row: {
+          cogs: number | null
+          cogs_quality: string | null
+          collected_at: string | null
+          first_refund_at: string | null
+          gateway_fee_estimate: number | null
+          gross_sales: number | null
+          is_cancelled: boolean | null
+          lines: number | null
+          lines_cost_estimated: number | null
+          lines_cost_unverified: number | null
+          lines_missing_cost: number | null
+          lines_unmatched: number | null
+          order_date: string | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          packaging_cost: number | null
+          payment_gateway: string | null
+          refund_status: string | null
+          refunds_money: number | null
+          refunds_pending_or_failed: number | null
+          refunds_store_credit: number | null
+          refunds_without_items: number | null
+          shipping_cost: number | null
+          shipping_is_default_estimate: boolean | null
+          shopify_current_total: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       order_sync_health: {
         Row: {
           checkpoint: string | null
@@ -1432,6 +1499,26 @@ export type Database = {
       claim_sync_lease: {
         Args: { p_holder: string; p_key: string; p_seconds: number }
         Returns: boolean
+      }
+      fin_audit_findings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          check_code: string
+          details: Json
+          entity: string
+          entity_ref: string
+          severity: string
+        }[]
+      }
+      fin_data_quality: { Args: Record<PropertyKey, never>; Returns: Json }
+      fin_inventory_valuation: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fin_period_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
       }
       has_role: {
         Args: {
