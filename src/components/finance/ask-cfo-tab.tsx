@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { askCfo, type CfoContext, type Lang } from "@/lib/ask-cfo";
 
-type Msg = { role: "user" | "cfo"; lines: string[]; dir: "rtl" | "ltr" };
+type Msg = { role: "user" | "cfo"; lines: string[]; dir: "rtl" | "ltr"; meta?: string };
 
 const SUGGESTIONS: Record<Lang, string[]> = {
   ar: ["كسبنا كام الشهر ده؟", "ليه أرباح الجيرسي قلت؟", "عندي كام فلوس في المخزون؟", "إيه الفلوس اللي لسه متحصلتش؟", "إيه المنتجات اللي محتاج أزود مخزونها؟", "لو اشتريت بضاعة بـ300 ألف جنيه، السيولة هتكفي؟", "إيه المشاكل المالية اللي محتاجة تدخلي النهارده؟", "قارن الشهر ده بالشهر اللي فات"],
@@ -27,9 +27,23 @@ export function AskCfoTab() {
     setBusy(true);
     setMsgs((m) => [...m, { role: "user", lines: [question], dir: /[؀-ۿ]/.test(question) ? "rtl" : "ltr" }]);
     try {
-      const res = await askCfo(supabase, question, lang, ctx);
-      setCtx(res.context);
-      setMsgs((m) => [...m, { role: "cfo", lines: res.lines, dir: res.lang === "ar" ? "rtl" : "ltr" }]);
+      const history = [...msgs, { role: "user" as const, lines: [question], dir: "ltr" as const }]
+        .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.lines.join("\n") }));
+      const { data: sess } = await supabase.auth.getSession();
+      const r = await fetch("/api/cfo/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess.session?.access_token ?? ""}` },
+        body: JSON.stringify({ messages: history }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.reply) {
+        setMsgs((m) => [...m, { role: "cfo", lines: String(j.reply).split("\n"), dir: /[\u0600-\u06FF]/.test(j.reply) ? "rtl" : "ltr", meta: `AI · ${(j.tools_used ?? []).join(", ") || "no tools"}` }]);
+      } else {
+        // AI unavailable (credits, rate limit, not configured): deterministic answers still work.
+        const res = await askCfo(supabase, question, lang, ctx);
+        setCtx(res.context);
+        setMsgs((m) => [...m, { role: "cfo", lines: res.lines, dir: res.lang === "ar" ? "rtl" : "ltr", meta: `rules engine${j.error ? ` · AI: ${j.error}` : ""}` }]);
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setMsgs((m) => [...m, { role: "cfo", lines: [lang === "ar" ? `حصلت مشكلة: ${msg}` : `Error: ${msg}`], dir: lang === "ar" ? "rtl" : "ltr" }]);
@@ -63,7 +77,8 @@ export function AskCfoTab() {
         <div className="space-y-2 max-h-[420px] overflow-y-auto">
           {msgs.map((m, i) => (
             <div key={i} dir={m.dir} className={`rounded-md p-3 text-sm ${m.role === "user" ? "bg-muted font-medium" : "border"}`}>
-              {m.lines.map((l, j) => <div key={j}>{l}</div>)}
+              {m.lines.map((l, j) => <div key={j} className="whitespace-pre-wrap">{l}</div>)}
+              {m.meta ? <div className="mt-1 text-[10px] text-muted-foreground" dir="ltr">{m.meta}</div> : null}
             </div>
           ))}
           {busy ? <div className="text-sm text-muted-foreground">{lang === "ar" ? "بحسب..." : "Calculating..."}</div> : null}

@@ -87,6 +87,7 @@ export function CashTab() {
           <Fig label="Avg monthly expenses · مصروفات شهرية" value={P?.monthly_commitments?.avg_recorded_expenses} />
           <Fig label="Payroll · مرتبات" value={P?.monthly_commitments?.payroll} />
           <Fig label="Other receivables · مستحقات أخرى" value={P?.receivables?.other} />
+          <Fig label="Marked paid in Shopify, unverified · مؤرشف ومش متأكد" value={P?.receivables?.marked_paid_in_shopify_unverified} note={`${P?.receivables?.marked_paid_in_shopify_orders ?? 0} orders · needs courier/bank records`} />
           <div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">Unmatched transactions · غير مطابقة</div><div className="text-lg font-semibold">{P?.unmatched_transactions ?? "—"}</div></div>
         </CardContent>
       </Card>
