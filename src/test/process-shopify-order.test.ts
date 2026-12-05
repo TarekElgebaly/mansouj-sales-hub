@@ -531,3 +531,85 @@ describe("Phase 02A final checks — line safety, provenance, concurrency, failu
     expect(items()).toHaveLength(1);
   });
 });
+
+describe("historical orders (older than 60 days) — edits, replacements, refunds, exchanges", () => {
+  const OLD = new Date(Date.now() - 200 * 86_400_000).toISOString();
+  let stamp = Date.parse("2026-12-05T08:00:00Z");
+  const next = (o: any) => { stamp += 60_000; o.updated_at = new Date(stamp).toISOString(); return o; };
+
+  async function seedHistorical() {
+    await processShopifyOrder(next(order({ createdAt: OLD, lines: [{ id: 1, sku: "BLK-1", qty: 2, price: 3000 }], total: 6000, financial: "paid", fulfillment: "fulfilled" })));
+    // historical state: the cost stored back then, before Phase 02A
+    Object.assign(items()[0], { unit_cost: 900, cost_source: "recorded_unverified" });
+    // customer data filled by MESA / the team
+    Object.assign(theOrder(), { customer_full_name: "Mona Real", phone: "01222222222", address: "12 Nile St, Maadi", confirmation_status: "Confirmed" });
+    setProductCost("BLK-1", 1500); // today's cost is different
+  }
+  const customerKept = () => expect(theOrder()).toMatchObject({ customer_full_name: "Mona Real", phone: "01222222222", address: "12 Nile St, Maadi", confirmation_status: "Confirmed" });
+
+  it("H1. order edit (quantity change) keeps the historical cost, not today's", async () => {
+    await seedHistorical();
+    await processShopifyOrder(next(order({ createdAt: OLD, lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 }], total: 6000, current: 3000, financial: "paid", fulfillment: "fulfilled" })));
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toMatchObject({ unit_cost: 900, cost_source: "recorded_unverified", quantity: 1 });
+    expect(theOrder().items_cost).toBe(900);
+    customerKept();
+  });
+
+  it("H2. product replacement: removed line keeps its cost at 0 units, new line gets an estimate", async () => {
+    await seedHistorical();
+    await processShopifyOrder(next(order({ createdAt: OLD, lines: [
+      { id: 1, sku: "BLK-1", qty: 2, current: 0, price: 3000 },
+      { id: 2, sku: "SHT-1", qty: 2, price: 3000 },
+    ], total: 6000, financial: "paid", fulfillment: "fulfilled" })));
+    const [a, b] = [items().find((r) => r.shopify_line_item_id === "1"), items().find((r) => r.shopify_line_item_id === "2")];
+    expect(items()).toHaveLength(2);
+    expect(a).toMatchObject({ unit_cost: 900, cost_source: "recorded_unverified", quantity: 0 });
+    expect(b).toMatchObject({ unit_cost: 400, cost_source: "current_cost_estimate", quantity: 2 });
+    expect(theOrder().items_cost).toBe(800);
+    customerKept();
+  });
+
+  it("H3. exchange: returned line out of cost, replacement in, refund stored once", async () => {
+    await seedHistorical();
+    const ex = order({ createdAt: OLD, lines: [
+      { id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 },
+      { id: 3, sku: "SHT-1", qty: 1, price: 3000 },
+    ], total: 6000, current: 6000, financial: "paid", fulfillment: "fulfilled",
+      refunds: [refund(700, 0, [{ line: 1, qty: 1, restock: "return" }])] });
+    await processShopifyOrder(next(ex));
+    await processShopifyOrder(next({ ...ex })); // redelivered
+    const a = items().find((r) => r.shopify_line_item_id === "1");
+    expect(a).toMatchObject({ unit_cost: 900, quantity: 1, refunded_quantity: 1, cogs_quantity: 1 });
+    expect(theOrder().items_cost).toBe(900 + 400);
+    expect(db.rows("order_refunds")).toHaveLength(1);
+    expect(theOrder().total_selling_price).toBe(6000);
+    customerKept();
+  });
+
+  it("H4. partial refund months later: money recorded, historical cost kept", async () => {
+    await seedHistorical();
+    await processShopifyOrder(next(order({ createdAt: OLD, lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 }], total: 6000, current: 3000, financial: "partially_refunded", fulfillment: "fulfilled",
+      refunds: [refund(701, 3000, [{ line: 1, qty: 1, restock: "return" }], "success", "2026-12-05T07:00:00Z")] })));
+    expect(theOrder()).toMatchObject({ refund_status: "partial", total_refunded: 3000, original_total_price: 6000, total_selling_price: 3000 });
+    expect(items()[0]).toMatchObject({ unit_cost: 900, cogs_quantity: 1 });
+    customerKept();
+  });
+
+  it("H5. full refund months later: revenue 0, cost row kept, customer kept", async () => {
+    await seedHistorical();
+    await processShopifyOrder(next(order({ createdAt: OLD, lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 0, price: 3000 }], total: 6000, current: 0, financial: "refunded", fulfillment: "fulfilled",
+      refunds: [refund(702, 6000, [{ line: 1, qty: 2, restock: "return" }])] })));
+    expect(theOrder()).toMatchObject({ refund_status: "full", total_refunded: 6000, total_selling_price: 0, items_cost: 0 });
+    expect(items()[0]).toMatchObject({ unit_cost: 900, cost_source: "recorded_unverified" });
+    customerKept();
+  });
+
+  it("H6. Shopify payload without customer fields (restricted data) never blanks saved customer info", async () => {
+    await seedHistorical();
+    const p = order({ createdAt: OLD, lines: [{ id: 1, sku: "BLK-1", qty: 2, price: 3000 }], total: 6000, financial: "paid", fulfillment: "fulfilled" });
+    p.shipping_address = null; p.billing_address = null; p.customer = null; p.phone = null; p.email = null;
+    await processShopifyOrder(next(p));
+    customerKept();
+  });
+});
