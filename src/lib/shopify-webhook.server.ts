@@ -883,7 +883,7 @@ function staleSkipResult(orderId: string, shopifyOrderId: string, orderNumber: s
 
 async function readExistingOrder(supabaseAdmin: any, shopifyOrderId: string) {
   const base =
-    "id,shipping_cost,packaging_cost,order_status,delivered,confirmation_status,internal_notes,customer_full_name,phone,city,area,full_address";
+    "id,shipping_cost,packaging_cost,order_status,delivered,confirmation_status,internal_notes,customer_full_name,phone,city,area,full_address,second_phone";
   const full = await supabaseAdmin
     .from("orders")
     .select(`${base},shopify_updated_at`)
@@ -1149,7 +1149,7 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
     customer_id: customerId,
     customer_full_name: customerName,
     phone: finalPhone ?? "",
-    second_phone: null,
+    second_phone: existingOrder?.second_phone ?? null, // entered by the team; Shopify has no such field
     city: finalCity,
     area: finalArea,
     full_address: finalAddress,

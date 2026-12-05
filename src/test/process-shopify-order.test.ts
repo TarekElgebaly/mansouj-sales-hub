@@ -542,10 +542,10 @@ describe("historical orders (older than 60 days) — edits, replacements, refund
     // historical state: the cost stored back then, before Phase 02A
     Object.assign(items()[0], { unit_cost: 900, cost_source: "recorded_unverified" });
     // customer data filled by MESA / the team
-    Object.assign(theOrder(), { customer_full_name: "Mona Real", phone: "01222222222", address: "12 Nile St, Maadi", confirmation_status: "Confirmed" });
+    Object.assign(theOrder(), { customer_full_name: "Mona Real", phone: "01222222222", full_address: "12 Nile St, Maadi", city: "Cairo", second_phone: "01033333333", confirmation_status: "Confirmed" });
     setProductCost("BLK-1", 1500); // today's cost is different
   }
-  const customerKept = () => expect(theOrder()).toMatchObject({ customer_full_name: "Mona Real", phone: "01222222222", address: "12 Nile St, Maadi", confirmation_status: "Confirmed" });
+  const customerKept = () => expect(theOrder()).toMatchObject({ customer_full_name: "Mona Real", phone: "01222222222", full_address: "12 Nile St, Maadi", city: "Cairo", second_phone: "01033333333", confirmation_status: "Confirmed" });
 
   it("H1. order edit (quantity change) keeps the historical cost, not today's", async () => {
     await seedHistorical();
