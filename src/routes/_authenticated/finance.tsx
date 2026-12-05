@@ -13,7 +13,6 @@ import { ExpensesTab } from "@/components/finance/expenses-tab";
 import { PayrollTab } from "@/components/finance/payroll-tab";
 import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
 import { AuditTab } from "@/components/finance/audit-tab";
-import { AskCfoTab } from "@/components/finance/ask-cfo-tab";
 import { CashTab } from "@/components/finance/cash-tab";
 import { InsightsTab } from "@/components/finance/insights-tab";
 import { PeriodProvider, PeriodFilter } from "@/components/finance/period-filter";
@@ -74,7 +73,6 @@ function FinancePage() {
             <TabsTrigger value="audit">Engine &amp; Audit</TabsTrigger>
             <TabsTrigger value="cash">Cash · الكاش</TabsTrigger>
             <TabsTrigger value="insights">Insights · تحليلات</TabsTrigger>
-            <TabsTrigger value="ask">Ask CFO · اسأل</TabsTrigger>
           </TabsList>
           <TabsContent value="orders" className="mt-4"><OrdersProfitTab /></TabsContent>
           <TabsContent value="expenses" className="mt-4"><ExpensesTab /></TabsContent>
@@ -83,14 +81,13 @@ function FinancePage() {
           <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
           <TabsContent value="cash" className="mt-4"><CashTab /></TabsContent>
           <TabsContent value="insights" className="mt-4"><InsightsTab /></TabsContent>
-          <TabsContent value="ask" className="mt-4"><AskCfoTab /></TabsContent>
         </Tabs>
       </PeriodProvider>
     </AppShell>
   );
 }
 
-function FinanceUnlockScreen() {
+export function FinanceUnlockScreen() {
   const { unlockFinanceSession } = useFinanceLock();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
