@@ -268,6 +268,13 @@ export type Database = {
             foreignKeyName: "fin_cash_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_order_facts"
             referencedColumns: ["order_id"]
           },
@@ -300,6 +307,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      fin_holidays: {
+        Row: {
+          created_at: string
+          holiday_date: string
+          name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          holiday_date: string
+          name?: string | null
+        }
+        Update: {
+          created_at?: string
+          holiday_date?: string
+          name?: string | null
+        }
+        Relationships: []
       }
       fin_purchases: {
         Row: {
@@ -586,6 +612,13 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_order_facts"
             referencedColumns: ["order_id"]
           },
@@ -653,6 +686,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
+            columns: ["matched_order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_intake_logs_matched_order_id_fkey"
             columns: ["matched_order_id"]
@@ -770,6 +810,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_order_facts"
             referencedColumns: ["order_id"]
           },
@@ -813,6 +860,13 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_notes_order_id_fkey"
             columns: ["order_id"]
@@ -896,6 +950,13 @@ export type Database = {
           transactions?: NonNullable<Json>
         }
         Relationships: [
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_refunds_order_id_fkey"
             columns: ["order_id"]
@@ -1648,6 +1709,62 @@ export type Database = {
       }
     }
     Views: {
+      fin_kashier_orders: {
+        Row: {
+          amount_paid: number | null
+          expected_payout_date: string | null
+          fee: number | null
+          fee_vat: number | null
+          net: number | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          paid_date: string | null
+          refund_status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_paid?: never
+          expected_payout_date?: never
+          fee?: never
+          fee_vat?: never
+          net?: never
+          order_id?: string | null
+          order_number?: string | null
+          order_status?: string | null
+          paid_date?: never
+          refund_status?: string | null
+        }
+        Update: {
+          amount_paid?: never
+          expected_payout_date?: never
+          fee?: never
+          fee_vat?: never
+          net?: never
+          order_id?: string | null
+          order_number?: string | null
+          order_status?: string | null
+          paid_date?: never
+          refund_status?: string | null
+        }
+        Relationships: []
+      }
+      fin_kashier_settlements: {
+        Row: {
+          difference: number | null
+          expected_transfer: number | null
+          fee_vat: number | null
+          fees: number | null
+          gross: number | null
+          orders: number | null
+          payout_date: string | null
+          received: number | null
+          status: string | null
+          transfer_fee: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_ledger: {
         Row: {
           amount: number | null
@@ -1745,6 +1862,7 @@ export type Database = {
         Args: { p_holder: string; p_key: string; p_seconds: number }
         Returns: boolean
       }
+      fin_add_business_days: { Args: { d: string; n: number }; Returns: string }
       fin_alerts: {
         Args: Record<PropertyKey, never>
         Returns: {

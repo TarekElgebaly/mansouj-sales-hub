@@ -57,6 +57,13 @@
       "when": 1796473468979,
       "tag": "0007_archive_means_collected",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796473975788,
+      "tag": "0008_kashier_settlements",
+      "breakpoints": true
     }
   ]
 }
