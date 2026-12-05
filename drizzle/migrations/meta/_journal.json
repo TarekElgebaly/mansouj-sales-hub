@@ -71,6 +71,13 @@
       "when": 1796474371333,
       "tag": "0009_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796474797891,
+      "tag": "0010_kashier_owner_confirmed",
+      "breakpoints": true
     }
   ]
 }

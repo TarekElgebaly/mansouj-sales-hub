@@ -282,13 +282,6 @@ export type Database = {
             foreignKeyName: "fin_cash_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
-            referencedRelation: "fin_receivables"
-            referencedColumns: ["order_id"]
-          },
-          {
-            foreignKeyName: "fin_cash_transactions_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -324,6 +317,31 @@ export type Database = {
           created_at?: string
           holiday_date?: string
           name?: string | null
+        }
+        Relationships: []
+      }
+      fin_kashier_issues: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          note: string | null
+          payout_date: string
+          resolved: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          note?: string | null
+          payout_date: string
+          resolved?: boolean
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          note?: string | null
+          payout_date?: string
+          resolved?: boolean
         }
         Relationships: []
       }
@@ -626,13 +644,6 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
-            referencedRelation: "fin_receivables"
-            referencedColumns: ["order_id"]
-          },
-          {
-            foreignKeyName: "order_activity_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -698,13 +709,6 @@ export type Database = {
             columns: ["matched_order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
-            referencedColumns: ["order_id"]
-          },
-          {
-            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
-            columns: ["matched_order_id"]
-            isOneToOne: false
-            referencedRelation: "fin_receivables"
             referencedColumns: ["order_id"]
           },
           {
@@ -824,13 +828,6 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
-            referencedRelation: "fin_receivables"
-            referencedColumns: ["order_id"]
-          },
-          {
-            foreignKeyName: "order_items_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -872,13 +869,6 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
-            referencedColumns: ["order_id"]
-          },
-          {
-            foreignKeyName: "order_notes_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "fin_receivables"
             referencedColumns: ["order_id"]
           },
           {
@@ -962,13 +952,6 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
-            referencedColumns: ["order_id"]
-          },
-          {
-            foreignKeyName: "order_refunds_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "fin_receivables"
             referencedColumns: ["order_id"]
           },
           {
@@ -1714,6 +1697,7 @@ export type Database = {
           basis: string | null
           channel: string | null
           collected_date: string | null
+          collection_status: string | null
           fees: number | null
           gross: number | null
           net: number | null
@@ -1727,6 +1711,7 @@ export type Database = {
       fin_kashier_orders: {
         Row: {
           amount_paid: number | null
+          collection_status: string | null
           expected_payout_date: string | null
           fee: number | null
           fee_vat: number | null
@@ -1738,30 +1723,6 @@ export type Database = {
           refund_status: string | null
         }
         ComputedFields: never
-        Insert: {
-          amount_paid?: never
-          expected_payout_date?: never
-          fee?: never
-          fee_vat?: never
-          net?: never
-          order_id?: string | null
-          order_number?: string | null
-          order_status?: string | null
-          paid_date?: never
-          refund_status?: string | null
-        }
-        Update: {
-          amount_paid?: never
-          expected_payout_date?: never
-          fee?: never
-          fee_vat?: never
-          net?: never
-          order_id?: string | null
-          order_number?: string | null
-          order_status?: string | null
-          paid_date?: never
-          refund_status?: string | null
-        }
         Relationships: []
       }
       fin_kashier_settlements: {
@@ -1841,6 +1802,7 @@ export type Database = {
       fin_receivables: {
         Row: {
           channel: string | null
+          collection_status: string | null
           expected: number | null
           order_date: string | null
           order_id: string | null
@@ -1912,6 +1874,14 @@ export type Database = {
         }[]
       }
       fin_cash_position: { Args: Record<PropertyKey, never>; Returns: Json }
+      fin_collections_monthly: {
+        Args: { p_months?: number }
+        Returns: {
+          collected: number
+          kashier_unconfirmed: number
+          month: string
+        }[]
+      }
       fin_collections_summary: {
         Args: { p_from: string; p_to: string }
         Returns: Json
