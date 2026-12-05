@@ -78,7 +78,7 @@ export function CashTab() {
     <div className="space-y-4">
       <Card>
         <CardHeader><CardTitle>Cash position · السيولة</CardTitle>
-          <CardDescription>Only recorded money counts as cash. Delivered orders are not assumed collected. · الكاش من السجلات بس.</CardDescription></CardHeader>
+          <CardDescription>Only recorded money counts as cash. Archived in Shopify = delivered and collected. · المؤرشف = اتسلم واتحصّل.</CardDescription></CardHeader>
         <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Fig label="Verified cash · كاش مؤكد" value={P?.verified_cash} note={P?.accounts_without_opening_balance ? `${P.accounts_without_opening_balance} account(s) without opening balance` : undefined} />
           <Fig label="COD with couriers · كاش عند شركات الشحن" value={P?.receivables?.cod_with_couriers} note={`${P?.receivables?.cod_orders ?? 0} orders · not verified`} />
@@ -87,7 +87,6 @@ export function CashTab() {
           <Fig label="Avg monthly expenses · مصروفات شهرية" value={P?.monthly_commitments?.avg_recorded_expenses} />
           <Fig label="Payroll · مرتبات" value={P?.monthly_commitments?.payroll} />
           <Fig label="Other receivables · مستحقات أخرى" value={P?.receivables?.other} />
-          <Fig label="Marked paid in Shopify, unverified · مؤرشف ومش متأكد" value={P?.receivables?.marked_paid_in_shopify_unverified} note={`${P?.receivables?.marked_paid_in_shopify_orders ?? 0} orders · needs courier/bank records`} />
           <div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">Unmatched transactions · غير مطابقة</div><div className="text-lg font-semibold">{P?.unmatched_transactions ?? "—"}</div></div>
         </CardContent>
       </Card>
