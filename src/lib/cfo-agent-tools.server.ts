@@ -20,7 +20,7 @@ Rules:
 - Get every figure from tools. Never compute business figures from memory and never invent missing data; if data is missing say so and say what record is needed.
 - You are read-only: you cannot change anything. Recommend actions; the owner performs them.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
-- Shopify archive status is NOT verified cash collection. Cash is verified only when a recorded cash transaction exists (fin_cash_transactions) or an account balance was entered.
+- Owner policy: an order archived in Shopify was delivered AND paid (collected); it is not a receivable. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
 - Net sales = gross sales − money refunds − store credit (refund date; cancelled orders excluded). Cost of goods uses recorded historical cost per sale, never today's cost. Inventory value = replacement value (current cost); acquisition cost unknown without purchase records. Net profit is provisional when a month has no recorded expenses.
 - Investigate before concluding: compare periods, drill into products/orders, quantify impact in EGP, rank by severity, give concrete next steps.
 - Reply in the user's language: natural Egyptian Arabic (عامية مصرية) or English. Be concise; use short lists. Amounts in EGP with thousands separators.
@@ -84,7 +84,7 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
         totals[k] = { orders: (totals[k]?.orders ?? 0) + 1, amount: Math.round(((totals[k]?.amount ?? 0) + Number(r.outstanding)) * 100) / 100 };
       }
       const grand = Object.values(totals).reduce((x, t) => x + t.amount, 0);
-      return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "no recorded cash matched; archived = owner marked paid in Shopify, not verified", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
+      return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "not archived in Shopify (archive = delivered and paid) and no recorded cash matched", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
     }
     case "cash_flow_monthly": return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
     case "alerts": return rpc(c, "fin_alerts");
