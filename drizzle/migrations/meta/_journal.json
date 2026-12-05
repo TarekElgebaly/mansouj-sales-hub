@@ -99,6 +99,13 @@
       "when": 1796477480082,
       "tag": "0013_suppliers_purchasing",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796484329028,
+      "tag": "0014_payroll_rules",
+      "breakpoints": true
     }
   ]
 }

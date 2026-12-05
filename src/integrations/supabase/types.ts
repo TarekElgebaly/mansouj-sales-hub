@@ -117,7 +117,10 @@ export type Database = {
           id: string
           monthly_salary: number
           name: string
+          pay_basis: string
+          pay_rate: number | null
           role: string
+          sort_order: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -127,7 +130,10 @@ export type Database = {
           id?: string
           monthly_salary?: number
           name: string
+          pay_basis?: string
+          pay_rate?: number | null
           role: string
+          sort_order?: number | null
           updated_at?: string
         }
         Update: {
@@ -136,7 +142,10 @@ export type Database = {
           id?: string
           monthly_salary?: number
           name?: string
+          pay_basis?: string
+          pay_rate?: number | null
           role?: string
+          sort_order?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -2555,6 +2564,26 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      fin_net_sales: { Args: { p_from: string; p_to: string }; Returns: number }
+      fin_payroll_month: {
+        Args: { p_month: string }
+        Returns: {
+          amount: number
+          basis_month: string
+          basis_net_sales: number
+          employee_id: string
+          name: string
+          pay_basis: string
+          pay_rate: number
+          role: string
+          sort_order: number
+        }[]
+      }
+      fin_payroll_period: {
+        Args: { p_from: string; p_to: string }
+        Returns: number
+      }
+      fin_payroll_total: { Args: { p_month: string }; Returns: number }
       fin_period_summary: {
         Args: { p_from: string; p_to: string }
         Returns: Json
