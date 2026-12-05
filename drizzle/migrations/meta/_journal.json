@@ -106,6 +106,13 @@
       "when": 1796484329028,
       "tag": "0014_payroll_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796484575637,
+      "tag": "0015_payroll_delivered_sales",
+      "breakpoints": true
     }
   ]
 }

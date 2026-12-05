@@ -2559,6 +2559,10 @@ export type Database = {
         Returns: Json
       }
       fin_data_quality: { Args: Record<PropertyKey, never>; Returns: Json }
+      fin_delivered_sales: {
+        Args: { p_from: string; p_to: string }
+        Returns: number
+      }
       fin_forecast: { Args: { p_months?: number }; Returns: Json }
       fin_inventory_valuation: {
         Args: Record<PropertyKey, never>
