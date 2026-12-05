@@ -1709,6 +1709,21 @@ export type Database = {
       }
     }
     Views: {
+      fin_collections: {
+        Row: {
+          basis: string | null
+          channel: string | null
+          collected_date: string | null
+          fees: number | null
+          gross: number | null
+          net: number | null
+          order_date: string | null
+          order_id: string | null
+          order_number: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_kashier_orders: {
         Row: {
           amount_paid: number | null
@@ -1897,6 +1912,10 @@ export type Database = {
         }[]
       }
       fin_cash_position: { Args: Record<PropertyKey, never>; Returns: Json }
+      fin_collections_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       fin_data_quality: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_forecast: { Args: { p_months?: number }; Returns: Json }
       fin_inventory_valuation: {

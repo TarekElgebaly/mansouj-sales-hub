@@ -64,6 +64,13 @@
       "when": 1796473975788,
       "tag": "0008_kashier_settlements",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796474371333,
+      "tag": "0009_collections",
+      "breakpoints": true
     }
   ]
 }
