@@ -33,6 +33,9 @@ export function CashTab() {
   const accounts = useQuery({ queryKey: ["cfo-cash", "acc"], queryFn: async () => (await db.from("fin_accounts").select("*").order("name")).data ?? [] });
   const txns = useQuery({ queryKey: ["cfo-cash", "txn"], queryFn: async () => (await db.from("fin_cash_transactions").select("*, fin_accounts(name), orders(order_number)").order("txn_date", { ascending: false }).limit(200)).data ?? [] });
   const sugg = useQuery({ queryKey: ["cfo-cash", "sugg"], queryFn: () => getReconSuggestions(supabase) });
+  const kashier = useQuery({ queryKey: ["cfo-cash", "kashier"], queryFn: async () => (await db.from("fin_kashier_settlements").select("*").gte("payout_date", new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)).lte("payout_date", new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10)).order("payout_date", { ascending: false })).data ?? [] });
+  const holidays = useQuery({ queryKey: ["cfo-cash", "hol"], queryFn: async () => (await db.from("fin_holidays").select("*").gte("holiday_date", new Date().toISOString().slice(0, 10)).order("holiday_date")).data ?? [] });
+  const [hol, setHol] = useState({ date: "", name: "" });
   const payables = useQuery({ queryKey: ["cfo-cash", "pay"], queryFn: async () => (await db.from("fin_payables").select("*").order("due_date")).data ?? [] });
 
   const [acc, setAcc] = useState({ name: "", kind: "bank", opening_balance: "", opening_date: "" });
@@ -88,6 +91,31 @@ export function CashTab() {
           <Fig label="Payroll · مرتبات" value={P?.monthly_commitments?.payroll} />
           <Fig label="Other receivables · مستحقات أخرى" value={P?.receivables?.other} />
           <div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">Unmatched transactions · غير مطابقة</div><div className="text-lg font-semibold">{P?.unmatched_transactions ?? "—"}</div></div>
+        </CardContent>
+      </Card>
+
+
+      <Card>
+        <CardHeader><CardTitle>Kashier payouts · تحويلات كاشير</CardTitle>
+          <CardDescription>2 business days after the order (Fri/Sat and holidays skipped). Fee 2.2% + 14% VAT per order; 5 EGP per daily transfer. Record the actual transfer in a Kashier account (or category kashier_settlement) to compare. Refunds deducted by Kashier show as a difference.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="overflow-x-auto"><Table><TableHeader><TableRow>{["Payout date", "Orders", "Paid by customers", "Fee + VAT", "Transfer fee", "Expected", "Received", "Difference", ""].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>{(kashier.data ?? []).map((k: any) => (
+              <TableRow key={k.payout_date}>
+                <TableCell>{k.payout_date}</TableCell><TableCell>{k.orders}</TableCell><TableCell>{egp(Number(k.gross))}</TableCell>
+                <TableCell>{egp(Number(k.fees) + Number(k.fee_vat))}</TableCell><TableCell>{egp(Number(k.transfer_fee))}</TableCell>
+                <TableCell className="font-medium">{egp(Number(k.expected_transfer))}</TableCell>
+                <TableCell>{k.received == null ? "—" : egp(Number(k.received))}</TableCell>
+                <TableCell>{k.difference == null ? "—" : egp(Number(k.difference))}</TableCell>
+                <TableCell><Badge variant={k.status === "matched" ? "secondary" : k.status === "difference" ? "destructive" : "outline"}>{{ upcoming: "جاي", not_recorded: "مش متسجل", matched: "مطابق", difference: "فرق" }[k.status as string] ?? k.status}</Badge></TableCell>
+              </TableRow>))}</TableBody></Table></div>
+          <div className="flex flex-wrap gap-2 items-center text-sm">
+            <span>Official holidays (no transfers) · أجازات رسمية:</span>
+            {(holidays.data ?? []).map((h: any) => <Badge key={h.holiday_date} variant="outline">{h.holiday_date}{h.name ? ` · ${h.name}` : ""}</Badge>)}
+            <Input type="date" className="w-40" value={hol.date} onChange={(e) => setHol({ ...hol, date: e.target.value })} />
+            <Input className="w-40" placeholder="Name" value={hol.name} onChange={(e) => setHol({ ...hol, name: e.target.value })} />
+            <Button size="sm" disabled={!hol.date} onClick={() => run(() => db.from("fin_holidays").upsert({ holiday_date: hol.date, name: hol.name || null }))}>Add holiday</Button>
+          </div>
         </CardContent>
       </Card>
 
