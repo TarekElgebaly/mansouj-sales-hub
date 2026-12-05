@@ -270,8 +270,8 @@ export async function askCfo(client: any, question: string, langOverride?: Lang,
     const r = cp.receivables, oblig = Number(cp.payables.due_30_days) + Number(cp.monthly_commitments.avg_recorded_expenses) + Number(cp.monthly_commitments.payroll);
     const verified = Number(cp.verified_cash), hasCash = (cp.accounts ?? []).some((a: any) => a.verified);
     const recLines = L
-      ? [`لسه متحصلش (حسب السجلات): كاش عند شركات الشحن ${money(Number(r.cod_with_couriers))} (${r.cod_orders} أوردر)، كاشير ${money(Number(r.kashier_pending))}، وغيره ${money(Number(r.other))}.`, "الأوردرات المؤرشفة في شوبيفاي محسوبة متسلّمة ومتحصّلة."]
-      : [`Not yet collected (per records): COD with couriers ${money(Number(r.cod_with_couriers))} (${r.cod_orders} orders), Kashier ${money(Number(r.kashier_pending))}, other ${money(Number(r.other))}.`, "Orders archived in Shopify count as delivered and collected."];
+      ? [`لسه متحصلش (حسب السجلات): متوقع من شركات الشحن (كاش اتشحن ولسه متأرشفش) ${money(Number(r.cod_with_couriers))} (${r.cod_orders} أوردر)، كاشير ${money(Number(r.kashier_pending))}، وغيره ${money(Number(r.other))}.`, "الأوردرات المؤرشفة في شوبيفاي محسوبة متسلّمة ومتحصّلة."]
+      : [`Not yet collected (per records): expected courier collections (shipped COD, not archived) ${money(Number(r.cod_with_couriers))} (${r.cod_orders} orders), Kashier ${money(Number(r.kashier_pending))}, other ${money(Number(r.other))}.`, "Orders archived in Shopify count as delivered and collected."];
     if (intent === "receivables") return out(recLines);
     const cashLine = hasCash
       ? (L ? `الكاش المؤكد: ${money(verified)}. التزامات الـ٣٠ يوم: ${money(oblig)} (موردين + مصروفات + مرتبات).` : `Verified cash: ${money(verified)}. Next-30-day obligations: ${money(oblig)} (suppliers + expenses + payroll).`)

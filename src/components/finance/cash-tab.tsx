@@ -85,7 +85,7 @@ export function CashTab() {
           <CardDescription>Only recorded money counts as cash. Archived in Shopify = delivered and collected. · المؤرشف = اتسلم واتحصّل.</CardDescription></CardHeader>
         <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Fig label="Verified cash · كاش مؤكد" value={P?.verified_cash} note={P?.accounts_without_opening_balance ? `${P.accounts_without_opening_balance} account(s) without opening balance` : undefined} />
-          <Fig label="COD with couriers · كاش عند شركات الشحن" value={P?.receivables?.cod_with_couriers} note={`${P?.receivables?.cod_orders ?? 0} orders · not verified`} />
+          <Fig label="Expected courier collections · متوقع من شركات الشحن" value={P?.receivables?.cod_with_couriers} note={`${P?.receivables?.cod_orders ?? 0} shipped COD orders, not archived (some in transit)`} />
           <Fig label="Kashier pending · كاشير" value={P?.receivables?.kashier_pending} note="net of estimated fees" />
           <Fig label="Payables · مستحق للموردين" value={P?.payables?.total} note={`due in 30 days: ${egp(Number(P?.payables?.due_30_days ?? 0))}`} />
           <Fig label="Avg monthly expenses · مصروفات شهرية" value={P?.monthly_commitments?.avg_recorded_expenses} />
