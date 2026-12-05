@@ -78,6 +78,13 @@
       "when": 1796474797891,
       "tag": "0010_kashier_owner_confirmed",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796475987580,
+      "tag": "0011_cod_courier_rule",
+      "breakpoints": true
     }
   ]
 }
