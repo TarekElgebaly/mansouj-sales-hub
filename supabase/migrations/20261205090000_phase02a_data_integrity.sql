@@ -190,8 +190,7 @@ SELECT
 GRANT SELECT ON public.order_sync_health TO authenticated;
 GRANT SELECT ON public.order_sync_health TO service_role;
 
--- 7. Scheduled reconciliation every hour at :07 (fallback to webhooks; Lovable
---    Cloud does not allow sub-hourly pg_cron jobs).
+-- 7. Secret for the scheduled reconciliation call (fallback to webhooks).
 --    The shared secret is generated here, inside the database, and kept in
 --    public.app_secrets behind RLS with no policies and no grants to anon or
 --    authenticated. Nobody types or sees it: the job reads it from there and
@@ -234,32 +233,8 @@ DO $$ BEGIN
 EXCEPTION WHEN undefined_object THEN NULL;
 END $$;
 
-DO $$
-BEGIN
-  BEGIN
-    PERFORM cron.unschedule('shopify-order-reconciliation')
-    WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'shopify-order-reconciliation');
-  EXCEPTION WHEN OTHERS THEN NULL;
-  END;
-
-  PERFORM cron.schedule(
-    'shopify-order-reconciliation',
-    '7 * * * *',
-    $cmd$
-      SELECT net.http_post(
-        url := 'https://project--54c2d0ec-24bc-4ff6-b063-403855dbdef4.lovable.app/api/shopify/sync-orders',
-        headers := jsonb_build_object(
-          'Content-Type', 'application/json',
-          'x-order-sync-secret',
-          (SELECT value FROM public.app_secrets WHERE name = 'order_sync_cron_secret')
-        ),
-        body := '{"mode":"incremental"}'::jsonb,
-        timeout_milliseconds := 120000
-      );
-    $cmd$
-  );
-EXCEPTION WHEN invalid_schema_name OR undefined_function OR undefined_table THEN
-  RAISE NOTICE 'pg_cron / pg_net not available: order reconciliation job not scheduled (%).', SQLERRM;
-END $$;
+-- The recurring call itself is NOT created here: Lovable Cloud does not allow
+-- new pg_cron jobs. It is scheduled separately (Lovable App Workflow or an
+-- external scheduler) and sends this secret in the x-order-sync-secret header.
 
 NOTIFY pgrst, 'reload schema';
