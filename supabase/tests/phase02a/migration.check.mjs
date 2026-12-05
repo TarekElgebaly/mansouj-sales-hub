@@ -83,8 +83,8 @@ await check("health view returns one row", async () => {
   assert.equal(r.rows.length, 1);
 });
 
-await check("no cron job is created when the Vault secret is absent", async () => {
-  // vault/cron schemas do not exist here: the guarded block must have skipped quietly (already proven by apply success).
+await check("no cron job is created when pg_cron is absent", async () => {
+  // cron schema do not exist here: the guarded block must have skipped quietly (already proven by apply success).
   const r = await db.query(`SELECT count(*)::int n FROM pg_namespace WHERE nspname='cron'`);
   assert.equal(r.rows[0].n, 0);
 });

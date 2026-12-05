@@ -11,8 +11,6 @@ CREATE TABLE public.orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), shopi
 CREATE TABLE public.order_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid);
 CREATE TABLE public.shopify_sync_settings (id int PRIMARY KEY);
 CREATE TABLE public.shopify_sync_runs (sync_type text, status text, started_at timestamptz);
-CREATE SCHEMA vault; CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text, description text);
-CREATE FUNCTION vault.create_secret(s text, n text, d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.decrypted_secrets VALUES (n, s, d); SELECT gen_random_uuid() $$;
 CREATE SCHEMA cron; CREATE TABLE cron.job (jobname text, schedule text, command text);
 CREATE FUNCTION cron.schedule(n text, s text, c text) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO cron.job VALUES (n,s,c); SELECT 1::bigint $$;
 CREATE FUNCTION cron.unschedule(n text) RETURNS boolean LANGUAGE sql AS $$ DELETE FROM cron.job WHERE jobname=n; SELECT true $$;
@@ -21,7 +19,7 @@ CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milli
 `);
 const sql = readFileSync(process.argv[2], "utf8");
 await db.exec(sql); await db.exec(sql);
-const secrets = (await db.query(`SELECT count(*)::int n, min(length(decrypted_secret))::int len FROM vault.decrypted_secrets WHERE name='order_sync_cron_secret'`)).rows[0];
+const secrets = (await db.query(`SELECT count(*)::int n, min(length(value))::int len FROM private.app_secrets WHERE name='order_sync_cron_secret'`)).rows[0];
 assert.equal(secrets.n, 1, "exactly one secret after two runs"); assert.ok(secrets.len >= 64, "secret is long");
 const jobs = (await db.query(`SELECT jobname, schedule, command FROM cron.job`)).rows;
 assert.equal(jobs.length, 1); assert.equal(jobs[0].schedule, "*/15 * * * *");
@@ -32,4 +30,4 @@ const bad = (await db.query(`SELECT verify_order_sync_secret('nope') v`)).rows[0
 const priv = (await db.query(`SELECT has_function_privilege('authenticated','public.verify_order_sync_secret(text)','EXECUTE') a, has_function_privilege('service_role','public.verify_order_sync_secret(text)','EXECUTE') s`)).rows[0];
 assert.equal(ok, true); assert.equal(bad, false); assert.equal(priv.a, false); assert.equal(priv.s, true);
 assert.ok(call.url.endsWith("/api/shopify/sync-orders")); assert.deepEqual(call.body, { mode: "incremental" });
-console.log("PASS - secret generated in-database once; 1 job every 15 min; job sends the Vault secret; app check accepts it, rejects others; app users cannot call the check");
+console.log("PASS - secret generated in-database once; 1 job every 15 min; job sends the private-schema secret; app check accepts it, rejects others; app users cannot call the check");

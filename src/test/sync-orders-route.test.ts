@@ -215,7 +215,7 @@ describe("sync-orders route — Phase 02A final checks", () => {
 });
 
 describe("sync-orders route — secret kept in the database", () => {
-  it("accepts the Vault secret checked by the database, rejects anything else", async () => {
+  it("accepts the stored secret checked by the database, rejects anything else", async () => {
     const saved = process.env.ORDER_SYNC_CRON_SECRET;
     delete process.env.ORDER_SYNC_CRON_SECRET;
     db.vaultSecret = "vault-generated-secret";
