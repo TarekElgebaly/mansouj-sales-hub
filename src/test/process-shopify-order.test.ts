@@ -613,3 +613,43 @@ describe("historical orders (older than 60 days) — edits, replacements, refund
     customerKept();
   });
 });
+
+describe("legacy rows after a SKU rename in Shopify", () => {
+  it("L1. 'JER 120 - OF' (old) re-links to 'JER - OF120' (new): historical cost kept, no new row", async () => {
+    setProductCost("JER - OF120", 1350);
+    const o = order({ createdAt: new Date(Date.now() - 250 * 86_400_000).toISOString(), lines: [
+      { id: 11, sku: "JER - OF120", qty: 2, price: 2600 },
+      { id: 12, sku: "TH15", qty: 1, price: 1500 },
+    ], total: 6700, financial: "paid", fulfillment: "fulfilled" });
+    // legacy state saved before line ids existed, with the old SKU / variant labels
+    await processShopifyOrder(o);
+    db.rows("order_items").length = 0;
+    db.seed("order_items", [
+      { id: "old-a", order_id: theOrder().id, sku: "JER 120 - OF", product_name: "Jersy Fitted Sheet", variant: "120*200 / Off-White", quantity: 2, unit_cost: 1225, unit_selling_price: 2600 },
+      { id: "old-b", order_id: theOrder().id, sku: "TH15", product_name: "Throw TH15", variant: "150*200", quantity: 1, unit_cost: 800, unit_selling_price: 1500 },
+    ]);
+    o.updated_at = new Date(Date.now() + 60_000).toISOString();
+    await processShopifyOrder(o);
+    expect(items()).toHaveLength(2);
+    expect(items().find((r) => r.id === "old-a")).toMatchObject({ shopify_line_item_id: "11", unit_cost: 1225, cost_source: "recorded_unverified", line_status: "active" });
+    expect(items().find((r) => r.id === "old-b")).toMatchObject({ shopify_line_item_id: "12", unit_cost: 800, line_status: "active" });
+    expect(theOrder().items_cost).toBe(2 * 1225 + 800);
+  });
+
+  it("L2. two legacy rows with the same signature are not guessed: stay unmatched, new lines estimated", async () => {
+    setProductCost("JER - OF120", 1350);
+    const o = order({ lines: [
+      { id: 21, sku: "JER - OF120", qty: 1, price: 2600 },
+      { id: 22, sku: "JER-OF-120", qty: 1, price: 2600 },
+    ], total: 5200 });
+    await processShopifyOrder(o);
+    db.rows("order_items").length = 0;
+    db.seed("order_items", [
+      { id: "x1", order_id: theOrder().id, sku: "JER 120 - OF", quantity: 1, unit_cost: 1225 },
+      { id: "x2", order_id: theOrder().id, sku: "OF JER 120", quantity: 1, unit_cost: 1100 },
+    ]);
+    o.updated_at = new Date(Date.now() + 60_000).toISOString();
+    await processShopifyOrder(o);
+    expect(items().filter((r) => r.line_status === "unmatched").map((r) => r.id).sort()).toEqual(["x1", "x2"]);
+  });
+});

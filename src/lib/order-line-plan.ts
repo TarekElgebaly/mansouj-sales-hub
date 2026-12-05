@@ -104,6 +104,16 @@ function fallbackKey(sku: string | null | undefined, variant?: string | null, na
   return [normalizeSku(sku), (variant ?? "").trim().toLowerCase(), (name ?? "").trim().toLowerCase()].join("|");
 }
 
+/**
+ * Order-independent SKU signature: "JER 120 - OF", "JER - OF120" and
+ * "jer-of-120" all become "120|JER|OF". Used only to re-link legacy rows
+ * (saved before line ids existed) after a SKU was renamed in Shopify.
+ */
+export function skuSignature(value?: string | null): string {
+  const parts = (value ?? "").toUpperCase().match(/[A-Z]+|\d+/g) ?? [];
+  return parts.sort().join("|");
+}
+
 function num(value: unknown): number {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
@@ -166,8 +176,32 @@ export function planOrderLines(lines: PlannedLineInput[], existing: ExistingLine
   let costsPreserved = 0;
   let estimatedCosts = 0;
 
-  for (const line of lines) {
-    const match = findExisting(line);
+  // Pass 1: line id, then exact legacy keys.
+  const matches: Array<ExistingLineRow | null> = lines.map((line) => findExisting(line));
+
+  // Pass 2: legacy rows (no line id) whose SKU was renamed in Shopify. Pair a
+  // remaining line with a remaining legacy row only when their SKU signature
+  // is the same and unique on both sides within this order (one-to-one).
+  const legacyLeft = existing.filter((row) => unused.has(row.id) && !row.shopify_line_item_id);
+  if (legacyLeft.length) {
+    const countBy = <T,>(items: T[], key: (t: T) => string) => {
+      const m = new Map<string, number>();
+      for (const it of items) { const k = key(it); if (k) m.set(k, (m.get(k) ?? 0) + 1); }
+      return m;
+    };
+    const openLines = lines.map((line, i) => ({ line, i })).filter(({ i }) => !matches[i]);
+    const lineSigs = countBy(openLines, ({ line }) => skuSignature(line.originalSku ?? line.sku));
+    const rowSigs = countBy(legacyLeft, (row) => skuSignature(row.sku));
+    for (const { line, i } of openLines) {
+      const sig = skuSignature(line.originalSku ?? line.sku);
+      if (!sig || lineSigs.get(sig) !== 1 || rowSigs.get(sig) !== 1) continue;
+      const row = legacyLeft.find((r) => skuSignature(r.sku) === sig);
+      matches[i] = take(row);
+    }
+  }
+
+  for (const [index, line] of lines.entries()) {
+    const match = matches[index];
     const storedCost = match ? num(match.unit_cost) : 0;
 
     let unitCost = 0;
