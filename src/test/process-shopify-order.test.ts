@@ -1,0 +1,441 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeDb } from "./helpers/fake-supabase";
+
+const db = new FakeDb();
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
+
+const { processShopifyOrder } = await import("../lib/shopify-webhook.server");
+
+type Line = {
+  id: number;
+  sku: string;
+  title?: string;
+  qty: number;
+  current?: number;
+  price: number;
+};
+
+function order(opts: {
+  id?: number;
+  name?: string;
+  lines: Line[];
+  total: number;
+  current?: number;
+  financial?: string;
+  fulfillment?: string | null;
+  cancelled?: boolean;
+  refunds?: any[];
+  createdAt?: string;
+}) {
+  return {
+    id: opts.id ?? 1001,
+    name: opts.name ?? "#9001",
+    created_at: opts.createdAt ?? new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    updated_at: new Date().toISOString(),
+    total_price: String(opts.total),
+    current_total_price: String(opts.current ?? opts.total),
+    financial_status: opts.financial ?? "pending",
+    fulfillment_status: opts.fulfillment ?? null,
+    cancelled_at: opts.cancelled ? new Date().toISOString() : null,
+    gateway: "Cash on Delivery (COD)",
+    payment_gateway_names: ["Cash on Delivery (COD)"],
+    shipping_address: {
+      first_name: "Test",
+      last_name: "Buyer",
+      phone: "01000000000",
+      city: "Cairo",
+      province: "Cairo",
+      address1: "Street 1",
+    },
+    line_items: opts.lines.map((l) => ({
+      id: l.id,
+      sku: l.sku,
+      title: l.title ?? `Product ${l.sku}`,
+      variant_title: null,
+      quantity: l.qty,
+      current_quantity: l.current ?? l.qty,
+      price: String(l.price),
+    })),
+    refunds: opts.refunds ?? [],
+  } as any;
+}
+
+function refund(
+  id: number,
+  amount: number,
+  lines: Array<{ line: number; qty: number; restock?: string }>,
+  status = "success",
+  at = "2026-11-20T10:00:00Z",
+) {
+  return {
+    id,
+    created_at: at,
+    processed_at: at,
+    transactions: [
+      { id: id * 10, kind: "refund", status, amount: String(amount), gateway: "manual" },
+    ],
+    refund_line_items: lines.map((l, i) => ({
+      id: id * 100 + i,
+      line_item_id: l.line,
+      quantity: l.qty,
+      restock_type: l.restock ?? "return",
+      subtotal: "0",
+    })),
+  };
+}
+
+function setProductCost(sku: string, cost: number) {
+  const rows = db.rows("shopify_inventory_items");
+  const row = rows.find((r) => r.sku === sku);
+  if (row) row.unit_cost_amount = cost;
+  else
+    db.seed("shopify_inventory_items", [
+      { inventory_item_id: `inv-${sku}`, sku, unit_cost_amount: cost },
+    ]);
+}
+
+const items = () => db.rows("order_items");
+const theOrder = () => db.rows("orders")[0];
+
+beforeEach(() => {
+  db.tables.clear();
+  db.missingColumns.clear();
+  db.missingTables.clear();
+  db.writes = [];
+  setProductCost("BLK-1", 1000);
+  setProductCost("SHT-1", 400);
+});
+
+describe("processShopifyOrder — Phase 02A", () => {
+  it("1. new order: creates the order and its lines with today's cost as order-time cost", async () => {
+    await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 2, price: 3000 }], total: 6000 }),
+    );
+    expect(db.rows("orders")).toHaveLength(1);
+    expect(theOrder().total_selling_price).toBe(6000);
+    expect(theOrder().items_cost).toBe(2000);
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toMatchObject({
+      shopify_line_item_id: "1",
+      unit_cost: 1000,
+      cost_source: "shopify_cost_at_order_time",
+      quantity: 2,
+    });
+  });
+
+  it("2+3. update and duplicate delivery: same rows, no duplicate orders, lines or refunds", async () => {
+    const payload = order({
+      lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }],
+      total: 3000,
+      refunds: [],
+    });
+    await processShopifyOrder(payload);
+    const firstLineId = items()[0].id;
+    await processShopifyOrder(payload);
+    await processShopifyOrder({ ...payload, financial_status: "paid" });
+    expect(db.rows("orders")).toHaveLength(1);
+    expect(items()).toHaveLength(1);
+    expect(items()[0].id).toBe(firstLineId); // updated in place, not deleted and re-inserted
+  });
+
+  it("4+8. fully refunded order with no remaining items is saved, not rejected (#6038)", async () => {
+    await processShopifyOrder(
+      order({
+        id: 6038,
+        name: "#6038",
+        lines: [{ id: 7, sku: "SHT-1", qty: 1, price: 3100 }],
+        total: 3100,
+      }),
+    );
+    expect(theOrder().total_selling_price).toBe(3100);
+
+    const refunded = order({
+      id: 6038,
+      name: "#6038",
+      total: 3100,
+      current: 0,
+      financial: "refunded",
+      fulfillment: "fulfilled",
+      lines: [{ id: 7, sku: "SHT-1", qty: 1, current: 0, price: 3100 }],
+      refunds: [refund(501, 3100, [{ line: 7, qty: 1 }])],
+    });
+    await expect(processShopifyOrder(refunded)).resolves.toBeTruthy();
+
+    expect(theOrder().total_selling_price).toBe(0); // current total, not the original 3,100
+    expect(theOrder()).toMatchObject({
+      refund_status: "full",
+      total_refunded: 3100,
+      original_total_price: 3100,
+    });
+    expect(items()).toHaveLength(1); // the line is kept as history
+    expect(items()[0]).toMatchObject({
+      quantity: 0,
+      original_quantity: 1,
+      refunded_quantity: 1,
+      unit_cost: 400,
+    });
+    expect(db.rows("order_refunds")).toHaveLength(1);
+    expect(db.rows("order_refunds")[0]).toMatchObject({
+      shopify_refund_id: "501",
+      amount_refunded: 3100,
+    });
+  });
+
+  it("8b. an order that Shopify returns with no line items at all is still refused", async () => {
+    const empty = order({ lines: [], total: 500 });
+    empty.line_items = [];
+    // ensureShopifyOrderLineItems would call Shopify; make that fail loudly instead.
+    await expect(processShopifyOrder(empty)).rejects.toThrow();
+  });
+
+  it("5. partial refund: revenue is the current total, refunded units recorded", async () => {
+    await processShopifyOrder(
+      order({
+        lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 }],
+        total: 6000,
+        current: 3000,
+        financial: "partially_refunded",
+        refunds: [refund(601, 3000, [{ line: 1, qty: 1 }])],
+      }),
+    );
+    expect(theOrder()).toMatchObject({
+      total_selling_price: 3000,
+      refund_status: "partial",
+      total_refunded: 3000,
+      items_cost: 1000,
+    });
+    expect(items()[0]).toMatchObject({ quantity: 1, original_quantity: 2, refunded_quantity: 1 });
+  });
+
+  it("6. multiple refunds are stored once each and summed; a failed refund moves no money", async () => {
+    const base = {
+      lines: [{ id: 1, sku: "BLK-1", qty: 3, current: 1, price: 3000 }],
+      total: 9000,
+      current: 3000,
+      financial: "partially_refunded",
+    };
+    const refunds = [
+      refund(701, 3000, [{ line: 1, qty: 1 }]),
+      refund(702, 3000, [{ line: 1, qty: 1 }]),
+      refund(703, 500, [], "failure"),
+    ];
+    await processShopifyOrder(order({ ...base, refunds }));
+    await processShopifyOrder(order({ ...base, refunds })); // same refunds again
+    expect(db.rows("order_refunds")).toHaveLength(3);
+    expect(theOrder().total_refunded).toBe(6000);
+    const failed = db.rows("order_refunds").find((r) => r.shopify_refund_id === "703");
+    expect(failed).toMatchObject({ amount_refunded: 0, amount_pending_or_failed: 500 });
+    expect(items()[0].refunded_quantity).toBe(2);
+  });
+
+  it("7. cancelled order: revenue and cost count as 0, but the line cost is not wiped", async () => {
+    await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }),
+    );
+    await processShopifyOrder(
+      order({
+        lines: [{ id: 1, sku: "BLK-1", qty: 1, current: 0, price: 3000 }],
+        total: 3000,
+        current: 0,
+        cancelled: true,
+        financial: "voided",
+      }),
+    );
+    expect(theOrder()).toMatchObject({
+      order_status: "Cancelled",
+      total_selling_price: 0,
+      items_cost: 0,
+    });
+    expect(items()[0].unit_cost).toBe(1000);
+  });
+
+  it("9. changing a product's current cost does not change an existing order's profit", async () => {
+    await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 2, price: 3000 }], total: 6000 }),
+    );
+    const before = { unit: items()[0].unit_cost, itemsCost: theOrder().items_cost };
+    setProductCost("BLK-1", 1500); // supplier price went up
+    await processShopifyOrder(
+      order({
+        lines: [{ id: 1, sku: "BLK-1", qty: 2, price: 3000 }],
+        total: 6000,
+        financial: "paid",
+        fulfillment: "fulfilled",
+      }),
+    );
+    expect(items()[0].unit_cost).toBe(before.unit);
+    expect(theOrder().items_cost).toBe(before.itemsCost);
+    expect(items()[0].cost_source).toBe("shopify_cost_at_order_time");
+  });
+
+  it("9b. legacy rows saved before Phase 02A (no line id) keep their cost", async () => {
+    db.seed("orders", [
+      {
+        id: "o-legacy",
+        shopify_order_id: "1001",
+        order_number: "#9001",
+        shipping_cost: 200,
+        packaging_cost: 0,
+        delivered: false,
+      },
+    ]);
+    db.seed("order_items", [
+      {
+        id: "li-legacy",
+        order_id: "o-legacy",
+        sku: "BLK-1",
+        product_name: "Product BLK-1",
+        variant: null,
+        quantity: 1,
+        unit_cost: 800,
+      },
+    ]);
+    setProductCost("BLK-1", 1500);
+    await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }),
+    );
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toMatchObject({
+      id: "li-legacy",
+      unit_cost: 800,
+      shopify_line_item_id: "1",
+      cost_source: "historical_preserved",
+    });
+  });
+
+  it("10. a missing historical cost stays missing and flagged; today's cost is not slipped in", async () => {
+    db.seed("orders", [
+      {
+        id: "o-1",
+        shopify_order_id: "1001",
+        order_number: "#9001",
+        shipping_cost: 200,
+        packaging_cost: 0,
+        delivered: false,
+      },
+    ]);
+    db.seed("order_items", [
+      {
+        id: "li-1",
+        order_id: "o-1",
+        shopify_line_item_id: "1",
+        sku: "BLK-1",
+        product_name: "Product BLK-1",
+        variant: null,
+        quantity: 1,
+        unit_cost: 0,
+      },
+    ]);
+    const result = await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }),
+    );
+    expect(items()[0]).toMatchObject({ unit_cost: 0, cost_source: "missing" });
+    expect(result.order_items_missing_cost).toBe(1);
+  });
+
+  it("11+12. a newly added line gets today's cost; a quantity change keeps the old cost", async () => {
+    await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }),
+    );
+    setProductCost("BLK-1", 1500);
+    await processShopifyOrder(
+      order({
+        lines: [
+          { id: 1, sku: "BLK-1", qty: 3, price: 3000 },
+          { id: 2, sku: "SHT-1", qty: 1, price: 900 },
+        ],
+        total: 9900,
+      }),
+    );
+    const blk = items().find((r) => r.shopify_line_item_id === "1")!;
+    const sht = items().find((r) => r.shopify_line_item_id === "2")!;
+    expect(blk).toMatchObject({ quantity: 3, unit_cost: 1000 });
+    expect(sht).toMatchObject({ quantity: 1, unit_cost: 400 });
+    expect(theOrder().items_cost).toBe(3400);
+  });
+
+  it("16. repeating a historical backfill five times leaves the same data", async () => {
+    const payload = order({
+      lines: [{ id: 1, sku: "BLK-1", qty: 2, current: 1, price: 3000 }],
+      total: 6000,
+      current: 3000,
+      financial: "partially_refunded",
+      refunds: [refund(801, 3000, [{ line: 1, qty: 1 }])],
+      createdAt: "2026-03-01T10:00:00Z",
+    });
+    for (let i = 0; i < 5; i++) await processShopifyOrder(payload);
+    expect(db.rows("orders")).toHaveLength(1);
+    expect(items()).toHaveLength(1);
+    expect(db.rows("order_refunds")).toHaveLength(1);
+    expect(items()[0].cost_source).toBe("current_cost_backfill"); // old order first seen late: marked as estimate
+  });
+
+  it("17. manual operational data is preserved", async () => {
+    await processShopifyOrder(
+      order({ lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }], total: 3000 }),
+    );
+    Object.assign(theOrder(), {
+      shipping_cost: 85,
+      confirmation_status: "Confirmed",
+      internal_notes: "call after 5pm",
+      phone: "01111111111",
+      customer_full_name: "Real Name",
+    });
+    await processShopifyOrder(
+      order({
+        lines: [{ id: 1, sku: "BLK-1", qty: 1, price: 3000 }],
+        total: 3000,
+        financial: "paid",
+      }),
+    );
+    expect(theOrder()).toMatchObject({
+      shipping_cost: 85,
+      confirmation_status: "Confirmed",
+      internal_notes: "call after 5pm",
+      phone: "01111111111",
+      customer_full_name: "Real Name",
+    });
+  });
+
+  it("works before the migration is applied (missing columns and tables): order still saved", async () => {
+    db.missingColumns.set(
+      "order_items",
+      new Set([
+        "shopify_line_item_id",
+        "original_quantity",
+        "refunded_quantity",
+        "cost_source",
+        "cost_set_at",
+        "shopify_order_id",
+      ]),
+    );
+    db.missingColumns.set(
+      "orders",
+      new Set(["original_total_price", "total_refunded", "refund_status"]),
+    );
+    db.missingTables.add("order_refunds");
+    await processShopifyOrder(
+      order({
+        lines: [{ id: 1, sku: "BLK-1", qty: 1, current: 0, price: 3000 }],
+        total: 3000,
+        current: 0,
+        financial: "refunded",
+        refunds: [refund(901, 3000, [{ line: 1, qty: 1 }])],
+      }),
+    );
+    expect(theOrder().total_selling_price).toBe(0);
+    expect(items()).toHaveLength(1);
+    expect(items()[0].unit_cost).toBe(1000);
+    // and a second run does not duplicate the line even without line ids
+    await processShopifyOrder(
+      order({
+        lines: [{ id: 1, sku: "BLK-1", qty: 1, current: 0, price: 3000 }],
+        total: 3000,
+        current: 0,
+        financial: "refunded",
+      }),
+    );
+    expect(items()).toHaveLength(1);
+  });
+});

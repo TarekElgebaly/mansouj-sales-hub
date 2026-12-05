@@ -1,0 +1,27 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+const db = new PGlite();
+await db.exec(`
+CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$; CREATE ROLE authenticated;
+CREATE FUNCTION public.can_ops(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+CREATE FUNCTION public.can_finance(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+CREATE TABLE public.orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), shopify_created_at timestamptz);
+CREATE TABLE public.order_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid);
+CREATE TABLE public.shopify_sync_settings (id int PRIMARY KEY);
+CREATE TABLE public.shopify_sync_runs (sync_type text, status text, started_at timestamptz);
+CREATE SCHEMA vault; CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+INSERT INTO vault.decrypted_secrets VALUES ('order_sync_cron_secret','test-secret-not-real');
+CREATE SCHEMA cron; CREATE TABLE cron.job (jobname text, schedule text, command text);
+CREATE FUNCTION cron.schedule(n text, s text, c text) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO cron.job VALUES (n,s,c); SELECT 1::bigint $$;
+CREATE FUNCTION cron.unschedule(n text) RETURNS boolean LANGUAGE sql AS $$ DELETE FROM cron.job WHERE jobname=n; SELECT true $$;
+CREATE SCHEMA net; CREATE TABLE net.calls (url text, headers jsonb, body jsonb);
+CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO net.calls VALUES (url, headers, body); SELECT 1::bigint $$;
+`);
+const sql = readFileSync(process.argv[2], "utf8");
+await db.exec(sql); await db.exec(sql);
+const jobs = (await db.query(`SELECT jobname, schedule, command FROM cron.job`)).rows;
+console.log("jobs:", jobs.length, jobs[0]?.jobname, jobs[0]?.schedule);
+await db.exec(jobs[0].command);
+const call = (await db.query(`SELECT url, headers->>'x-order-sync-secret' AS secret_sent, body FROM net.calls`)).rows[0];
+console.log("cron command runs:", call.url.endsWith("/api/shopify/sync-orders"), "secret from vault:", call.secret_sent === "test-secret-not-real", "body:", JSON.stringify(call.body));
+console.log("secret literal in migration file:", sql.includes("test-secret-not-real"));

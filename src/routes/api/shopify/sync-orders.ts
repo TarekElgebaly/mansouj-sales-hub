@@ -8,6 +8,13 @@ import {
   validateShopDomain,
 } from "@/lib/shopify-auth.server";
 import { requireRoles } from "@/lib/route-auth.server";
+import { timingSafeEqual } from "node:crypto";
+import {
+  MAX_ORDER_SYNC_ATTEMPTS,
+  nextOrderSyncCursor,
+  selectRetries,
+  type SyncFailureRow,
+} from "@/lib/order-sync-checkpoint";
 import { applyPendingIntake, type PendingIntakeSummary } from "@/lib/order-intake.server";
 import { repairMissingOrderLineItems } from "@/lib/repair-missing-order-line-items.server";
 import {
@@ -70,9 +77,11 @@ function firstIncrementalWindow(settings?: SyncSettings | null, overrideSince?: 
   const override = validDate(overrideSince);
   if (override) return override.toISOString();
 
+  // Phase 02A: the checkpoint (last_orders_sync_cursor) is the source of truth;
+  // it advances on partial runs too, because failed orders are retried apart.
   const cursor =
-    validDate(settings?.last_successful_orders_sync_at) ??
-    validDate(settings?.last_orders_sync_cursor);
+    validDate(settings?.last_orders_sync_cursor) ??
+    validDate(settings?.last_successful_orders_sync_at);
   if (cursor) return minutesBefore(cursor, 5).toISOString();
 
   const recent = new Date();
@@ -172,13 +181,92 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+// Phase 02A: lets the scheduled reconciliation job (pg_cron) run an
+// incremental sync without a user session. The secret lives in Lovable Secrets
+// (ORDER_SYNC_CRON_SECRET) and in Supabase Vault for the cron job; it is never
+// committed to the repository.
+async function authorizeCronRequest(request: Request) {
+  const expected = process.env.ORDER_SYNC_CRON_SECRET ?? "";
+  const supplied = request.headers.get("x-order-sync-secret") ?? "";
+  if (!expected || !supplied) return null;
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return { ok: true as const, supabaseAdmin, userId: null as string | null };
+}
+
+async function loadDueSyncFailures(supabaseAdmin: any, now: string): Promise<SyncFailureRow[]> {
+  const { data, error } = await (supabaseAdmin as any)
+    .from("shopify_order_sync_failures")
+    .select("shopify_order_id,attempts,last_failed_at,resolved_at")
+    .is("resolved_at", null)
+    .lt("attempts", MAX_ORDER_SYNC_ATTEMPTS)
+    .limit(200);
+  if (error) {
+    console.warn("[sync-orders] failure table unavailable; retries skipped", error.message);
+    return [];
+  }
+  return selectRetries((data ?? []) as SyncFailureRow[], now);
+}
+
+/** Record failed orders for retry and close the ones that now succeeded. Best effort. */
+async function recordSyncOutcomes(
+  supabaseAdmin: any,
+  failures: Map<string, { orderNumber: string | null; error: string }>,
+  successes: Set<string>,
+) {
+  const now = new Date().toISOString();
+  try {
+    if (failures.size) {
+      const ids = Array.from(failures.keys());
+      const { data: existing } = await (supabaseAdmin as any)
+        .from("shopify_order_sync_failures")
+        .select("shopify_order_id,attempts,first_failed_at")
+        .in("shopify_order_id", ids);
+      const prev = new Map<string, { attempts: number; first_failed_at: string }>(
+        (existing ?? []).map((r: any) => [String(r.shopify_order_id), r]),
+      );
+      const rows = ids.map((id) => ({
+        shopify_order_id: id,
+        order_number: failures.get(id)?.orderNumber ?? null,
+        last_error: (failures.get(id)?.error ?? "").slice(0, 1000),
+        attempts: (prev.get(id)?.attempts ?? 0) + 1,
+        first_failed_at: prev.get(id)?.first_failed_at ?? now,
+        last_failed_at: now,
+        resolved_at: null,
+      }));
+      const { error } = await (supabaseAdmin as any)
+        .from("shopify_order_sync_failures")
+        .upsert(rows, { onConflict: "shopify_order_id" });
+      if (error) console.warn("[sync-orders] could not record failures", error.message);
+    }
+    if (successes.size) {
+      const { error } = await (supabaseAdmin as any)
+        .from("shopify_order_sync_failures")
+        .update({ resolved_at: now })
+        .in("shopify_order_id", Array.from(successes))
+        .is("resolved_at", null);
+      if (error) console.warn("[sync-orders] could not resolve failures", error.message);
+    }
+  } catch (e) {
+    console.warn("[sync-orders] failure bookkeeping skipped", e);
+  }
+}
+
 export const Route = createFileRoute("/api/shopify/sync-orders")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const auth = await requireRoles(request, ["admin", "operations"]);
+        const cronAuth = await authorizeCronRequest(request);
+        const auth = cronAuth ?? (await requireRoles(request, ["admin", "operations"]));
         if (!auth.ok) return auth.response;
         const { supabaseAdmin, userId } = auth;
+        const startedByCron = cronAuth != null;
+        const syncFailures = new Map<string, { orderNumber: string | null; error: string }>();
+        const syncSuccesses = new Set<string>();
+        let retriedOk = 0;
+        let retriedFailed = 0;
 
         const startedAt = new Date().toISOString();
         let finishedAt = startedAt;
@@ -416,7 +504,7 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
           incrementalStart =
             mode === "incremental" ? firstIncrementalWindow(settings, body.since) : null;
           cursorBefore =
-            settings?.last_successful_orders_sync_at ?? settings?.last_orders_sync_cursor ?? null;
+            settings?.last_orders_sync_cursor ?? settings?.last_successful_orders_sync_at ?? null;
 
           await supabaseAdmin
             .from("shopify_sync_settings")
@@ -461,6 +549,31 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
             } else {
               const text = await latestRes.text();
               completionCheckError = `Could not fetch latest Shopify order for completion check: Shopify ${latestRes.status}: ${text.slice(0, 160)}`;
+            }
+          }
+
+          // Phase 02A: retry orders that failed in earlier runs, separately from
+          // the incremental window, so one bad order cannot pin the window.
+          if (mode === "incremental") {
+            const due = await loadDueSyncFailures(supabaseAdmin, new Date().toISOString());
+            for (const row of due) {
+              const orderUrl = `https://${domain}/admin/api/${apiVersion}/orders/${encodeURIComponent(row.shopify_order_id)}.json`;
+              try {
+                const orderRes = await fetchShopifyWithRetry(orderUrl, headers);
+                if (!orderRes.ok) throw new Error(`Shopify ${orderRes.status}`);
+                const orderJson = (await orderRes.json()) as { order?: ShopifyOrderPayload | null };
+                if (!orderJson.order) throw new Error("order not found in Shopify");
+                await processShopifyOrder(orderJson.order);
+                syncSuccesses.add(row.shopify_order_id);
+                updatedCount++;
+                retriedOk++;
+              } catch (e) {
+                const message = e instanceof Error ? e.message : String(e);
+                syncFailures.set(row.shopify_order_id, { orderNumber: null, error: message });
+                failedCount++;
+                retriedFailed++;
+                errors.push(`retry order ${row.shopify_order_id}: ${message}`);
+              }
             }
           }
 
@@ -566,6 +679,7 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
               cursorAfter = laterIso(cursorAfter, result.order.updated_at ?? result.order.created_at);
 
               if (result.ok) {
+                syncSuccesses.add(result.shopifyOrderId);
                 if (result.existed) updatedCount++;
                 else createdCount++;
 
@@ -618,6 +732,10 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
               } else {
                 failedCount++;
                 errors.push(`order ${result.shopifyOrderId}: ${result.error}`);
+                syncFailures.set(result.shopifyOrderId, {
+                  orderNumber: (result.order as { name?: string | null }).name ?? null,
+                  error: result.error,
+                });
               }
             }
 
@@ -705,7 +823,14 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
           }
 
           const status: SyncStatus = errors.length ? "partial" : "success";
-          const nextCursor = status === "success" ? (cursorAfter ?? finishedAt) : cursorBefore;
+          // Phase 02A: every page was fetched, and failed orders are recorded for
+          // retry, so the checkpoint moves forward even on a partial run.
+          for (const id of syncFailures.keys()) syncSuccesses.delete(id);
+          await recordSyncOutcomes(supabaseAdmin, syncFailures, syncSuccesses);
+          const nextCursor =
+            mode === "incremental"
+              ? nextOrderSyncCursor({ cursorBefore, cursorAfter, completedAllPages: true })
+              : cursorBefore;
           const errorMessage = errors.length ? errors.slice(0, 5).join(" | ") : null;
 
           await supabaseAdmin.from("migration_logs").insert({
@@ -723,6 +848,9 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
             overlap_minutes: mode === "incremental" && cursorBefore ? 5 : 0,
             first_run_recent_days: mode === "incremental" && !cursorBefore ? 30 : null,
             started_by: userId,
+            trigger: startedByCron ? "scheduled_reconciliation" : "manual",
+            retried_failed_orders_ok: retriedOk,
+            retried_failed_orders_failed: retriedFailed,
           });
 
           await supabaseAdmin
@@ -734,12 +862,8 @@ export const Route = createFileRoute("/api/shopify/sync-orders")({
               last_orders_imported: createdCount,
               last_orders_updated: updatedCount,
               last_error: errorMessage,
-              ...(status === "success"
-                ? {
-                    last_successful_orders_sync_at: finishedAt,
-                    last_orders_sync_cursor: nextCursor,
-                  }
-                : {}),
+              ...(mode === "incremental" && nextCursor ? { last_orders_sync_cursor: nextCursor } : {}),
+              ...(status === "success" ? { last_successful_orders_sync_at: finishedAt } : {}),
               updated_at: finishedAt,
             } as never)
             .eq("id", 1);

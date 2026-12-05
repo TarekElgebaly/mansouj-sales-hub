@@ -7,6 +7,13 @@ import {
   type ShopifyTransactionLike,
 } from "@/lib/payment-gateway";
 import { mediaFromVariant, type ShopifyVariantLike } from "@/lib/product-media";
+import { planOrderLines, type ExistingLineRow, type PlannedLineInput } from "@/lib/order-line-plan";
+import {
+  normalizeShopifyRefunds,
+  refundedQuantityByLine,
+  summarizeRefunds,
+  type ShopifyRefund,
+} from "@/lib/shopify-refunds";
 import {
   fetchShopifyWithRetry,
   getShopifyAdminConfig,
@@ -97,6 +104,7 @@ export type ShopifyOrderPayload = {
   shipping_address?: ShopifyAddress | null;
   billing_address?: ShopifyAddress | null;
   line_items?: ShopifyLineItem[] | null;
+  refunds?: ShopifyRefund[] | null;
 };
 
 type ShopifyOrderLookupResponse = {
@@ -110,6 +118,8 @@ type ExistingOrderItem = {
   variant: string | null;
   quantity: number;
   unit_cost: number;
+  shopify_line_item_id?: string | null;
+  cost_source?: string | null;
 };
 
 type PreparedLineItem = {
@@ -120,6 +130,10 @@ type PreparedLineItem = {
   productName: string;
   variant: string | null;
   quantity: number;
+  /** Quantity originally ordered (before edits and refunds). */
+  originalQuantity: number;
+  /** SKU as Shopify sent it on the order, before current-product enrichment. */
+  originalSku: string;
   unitSellingPrice: number;
   lineItemId: string | null;
   adminGraphqlApiId: string | null;
@@ -294,6 +308,9 @@ function prepareLineItems(
     const productName = line.title ?? line.name ?? "Unknown";
     const variant = line.variant_title ?? null;
 
+    // Phase 02A: a line whose current quantity is 0 (refunded or edited out) is
+    // kept with quantity 0 so the order's history and refunds stay attached to
+    // real lines. It no longer disappears from the order.
     if (quantity <= 0) {
       zeroSkipped++;
       if (zeroExamples.length < 10) {
@@ -304,7 +321,6 @@ function prepareLineItems(
           reason: "current_quantity_zero",
         });
       }
-      continue;
     }
 
     const color =
@@ -319,7 +335,9 @@ function prepareLineItems(
       productName,
       variant,
       quantity,
-      unitSellingPrice: lineItemUnitSellingPrice(line, quantity),
+      originalQuantity: Math.max(0, Math.trunc(toNumber(line.quantity))),
+      originalSku: sku,
+      unitSellingPrice: lineItemUnitSellingPrice(line, Math.max(quantity, 1)),
       lineItemId: line.id == null ? null : String(line.id),
       adminGraphqlApiId: line.admin_graphql_api_id ?? null,
       variantId: line.variant_id == null ? null : String(line.variant_id),
@@ -337,6 +355,12 @@ function prepareLineItems(
 }
 
 async function readExistingOrderItems(supabaseAdmin: any, orderId: string) {
+  const full = await supabaseAdmin
+    .from("order_items")
+    .select("id,sku,product_name,variant,quantity,unit_cost,shopify_line_item_id,cost_source")
+    .eq("order_id", orderId);
+  if (!full.error) return (full.data ?? []) as ExistingOrderItem[];
+  if (!isSchemaError(full.error)) throw new Error(`order_items inspect failed: ${full.error.message}`);
   const { data, error } = await supabaseAdmin
     .from("order_items")
     .select("id,sku,product_name,variant,quantity,unit_cost")
@@ -576,9 +600,16 @@ async function resolveLineItemCosts(
   });
 }
 
+function hasValue(value: unknown) {
+  return value !== null && value !== undefined && value !== "";
+}
+
 function currentOrderTotal(payload: ShopifyOrderPayload, currentItems: PreparedLineItem[]) {
+  // Phase 02A: Shopify sends current_total_price = "0.00" for a fully refunded
+  // order. That 0 is the real current total; it must not fall through to the
+  // original total_price.
+  if (hasValue(payload.current_total_price)) return toNumber(payload.current_total_price);
   return (
-    toNumber(payload.current_total_price) ||
     toNumber(payload.total_price) ||
     toNumber(payload.current_subtotal_price) ||
     toNumber(payload.subtotal_price) ||
@@ -646,33 +677,6 @@ async function ensureShopifyOrderLineItems(payload: ShopifyOrderPayload) {
   };
 }
 
-function fullOrderItemRow(
-  orderId: string,
-  shopifyOrderId: string,
-  item: PreparedLineItem,
-  unitCost: number,
-) {
-  return {
-    order_id: orderId,
-    shopify_order_id: shopifyOrderId,
-    shopify_line_item_id: item.lineItemId,
-    shopify_admin_graphql_api_id: item.adminGraphqlApiId,
-    shopify_variant_id: item.variantId,
-    shopify_product_id: item.productId,
-    sku: item.sku,
-    product_name: item.productName,
-    variant: item.variant,
-    barcode: item.barcode,
-    product_type: item.productType,
-    image_url: item.imageUrl,
-    color: item.color,
-    size: item.size,
-    quantity: item.quantity,
-    unit_selling_price: item.unitSellingPrice,
-    unit_cost: unitCost,
-  };
-}
-
 function baseOrderItemRow(row: Record<string, unknown>) {
   return {
     order_id: row.order_id,
@@ -698,6 +702,86 @@ async function insertOrderItemRows(supabaseAdmin: any, rows: Record<string, unkn
   const fallback = await supabaseAdmin.from("order_items").insert(fallbackRows as never);
   if (fallback.error) throw new Error(`order_items insert failed: ${fallback.error.message}`);
   return { schemaFallbackUsed: true };
+}
+
+const BASE_ORDER_ITEM_FIELDS = [
+  "order_id",
+  "sku",
+  "product_name",
+  "variant",
+  "color",
+  "size",
+  "quantity",
+  "unit_selling_price",
+  "unit_cost",
+];
+
+async function updateOrderItemRow(supabaseAdmin: any, id: string, values: Record<string, unknown>) {
+  const { order_id: _orderId, ...changes } = values;
+  const { error } = await supabaseAdmin.from("order_items").update(changes as never).eq("id", id);
+  if (!error) return;
+  if (!isSchemaError(error)) throw new Error(`order_items update failed: ${error.message}`);
+  const base: Record<string, unknown> = {};
+  for (const key of BASE_ORDER_ITEM_FIELDS) if (key !== "order_id" && key in values) base[key] = values[key];
+  const fallback = await supabaseAdmin.from("order_items").update(base as never).eq("id", id);
+  if (fallback.error) throw new Error(`order_items update failed: ${fallback.error.message}`);
+}
+
+/**
+ * Store each Shopify refund once (keyed by Shopify refund id) and keep the
+ * order's refund summary. Tolerates the Phase 02A migration not being applied
+ * yet: then it logs and returns without failing the order.
+ */
+async function saveOrderRefunds(
+  supabaseAdmin: any,
+  orderId: string,
+  payload: ShopifyOrderPayload,
+  refunds: ReturnType<typeof normalizeShopifyRefunds>,
+) {
+  const originalTotal = toNumber(payload.total_price);
+  const summary = summarizeRefunds(refunds, originalTotal, payload.financial_status);
+
+  if (refunds.length) {
+    const rows = refunds.map((r) => ({
+      order_id: orderId,
+      shopify_refund_id: r.shopify_refund_id,
+      shopify_order_id: r.shopify_order_id,
+      refund_created_at: r.refund_created_at,
+      refund_processed_at: r.refund_processed_at,
+      amount_refunded: r.amount_refunded,
+      amount_pending_or_failed: r.amount_pending_or_failed,
+      gateways: r.gateways,
+      transaction_ids: r.transaction_ids,
+      transactions: r.transactions,
+      line_items: r.line_items,
+      refunded_quantity: r.refunded_quantity,
+      restocked_quantity: r.restocked_quantity,
+      note: r.note,
+      synced_at: new Date().toISOString(),
+    }));
+    const { error } = await supabaseAdmin
+      .from("order_refunds")
+      .upsert(rows as never, { onConflict: "shopify_refund_id" });
+    if (error) {
+      if (isSchemaError(error) || error.code === "42P01") {
+        console.warn("[refunds] order_refunds table not available yet; refunds not stored", error.message);
+        return;
+      }
+      throw new Error(`order_refunds upsert failed: ${error.message}`);
+    }
+  }
+
+  const { error: summaryErr } = await supabaseAdmin
+    .from("orders")
+    .update({
+      original_total_price: originalTotal,
+      total_refunded: summary.total_refunded,
+      refund_status: summary.refund_status,
+    } as never)
+    .eq("id", orderId);
+  if (summaryErr && !isSchemaError(summaryErr)) {
+    throw new Error(`order refund summary update failed: ${summaryErr.message}`);
+  }
 }
 
 export async function processShopifyOrder(payload: ShopifyOrderPayload) {
@@ -964,50 +1048,79 @@ export async function processShopifyOrder(payload: ShopifyOrderPayload) {
   const orderId = upserted.id;
 
   const existingItems = await readExistingOrderItems(supabaseAdmin, orderId);
-  const existingFallbackKeys = new Set(
-    existingItems.map((item) => fallbackItemKey(item.sku, item.variant, item.product_name)),
-  );
-  const currentFallbackKeys = new Set(currentItems.map((item) => item.fallbackKey));
-  const staleExamples: RemovedOrderItemDebug[] = [];
-  const staleItems = existingItems.filter((item) => {
-    const isStale = !currentFallbackKeys.has(fallbackItemKey(item.sku, item.variant, item.product_name));
-    if (isStale && staleExamples.length < 10) {
-      staleExamples.push({
-        order_number: orderNumber,
-        old_sku: item.sku,
-        old_product_title: item.product_name,
-        reason: "removed_from_shopify_order",
-      });
-    }
-    return isStale;
+
+  // Today's product cost for each line, looked up WITHOUT the stored costs.
+  // planOrderLines uses it only for lines seen for the first time.
+  const todayCosts = await resolveLineItemCosts(supabaseAdmin, currentItems, []);
+  const todayCostByItem = new Map<PreparedLineItem, number>();
+  currentItems.forEach((item, index) => todayCostByItem.set(item, todayCosts[index] ?? 0));
+
+  const refunds = normalizeShopifyRefunds(shopifyOrderId, payload.refunds);
+  const plannedInputs: Array<PlannedLineInput & { source: PreparedLineItem }> = currentItems.map((item) => ({
+    source: item,
+    lineItemId: item.lineItemId,
+    adminGraphqlApiId: item.adminGraphqlApiId,
+    sku: item.sku,
+    originalSku: item.originalSku,
+    productName: item.productName,
+    variant: item.variant,
+    originalQuantity: item.originalQuantity,
+    currentQuantity: item.quantity,
+    unitSellingPrice: item.unitSellingPrice,
+    variantId: item.variantId,
+    productId: item.productId,
+    barcode: item.barcode,
+    productType: item.productType,
+    imageUrl: item.imageUrl,
+    color: item.color,
+    size: item.size,
+  }));
+
+  const plan = planOrderLines(plannedInputs, existingItems as ExistingLineRow[], {
+    orderId,
+    shopifyOrderId,
+    orderCreatedAt: payload.created_at ?? payload.processed_at ?? null,
+    now: new Date().toISOString(),
+    currentCost: (line) => todayCostByItem.get((line as PlannedLineInput & { source: PreparedLineItem }).source) ?? 0,
+    refundedQtyByLine: refundedQuantityByLine(refunds),
+    isCancelled,
   });
 
-  const costs = await resolveLineItemCosts(supabaseAdmin, currentItems, existingItems);
-  const resolvedItemsCost = currentItems.reduce(
-    (sum, item, index) => sum + item.quantity * (costs[index] ?? 0),
-    0,
-  );
-  const itemsCost = isCancelled ? 0 : resolvedItemsCost;
+  const staleExamples: RemovedOrderItemDebug[] = existingItems
+    .filter((item) => plan.deleteIds.includes(item.id))
+    .slice(0, 10)
+    .map((item) => ({
+      order_number: orderNumber,
+      old_sku: item.sku,
+      old_product_title: item.product_name,
+      reason: "removed_from_shopify_order" as const,
+    }));
 
-  const { error: deleteErr } = await supabaseAdmin.from("order_items").delete().eq("order_id", orderId);
-  if (deleteErr) throw new Error(`order_items replace delete failed: ${deleteErr.message}`);
-
-  if (currentItems.length) {
-    const rows = currentItems.map((item, index) =>
-      fullOrderItemRow(orderId, shopifyOrderId, item, isCancelled ? 0 : costs[index] ?? 0),
-    );
-    await insertOrderItemRows(supabaseAdmin, rows);
+  // Write order: insert new lines, update matched lines in place, then remove
+  // rows that match no Shopify line. No delete-everything-then-reinsert window.
+  const inserts = plan.rows.filter((row) => !row.existingId).map((row) => row.values);
+  if (inserts.length) await insertOrderItemRows(supabaseAdmin, inserts);
+  for (const row of plan.rows) {
+    if (row.existingId) await updateOrderItemRow(supabaseAdmin, row.existingId, row.values);
+  }
+  if (plan.deleteIds.length) {
+    const { error: deleteErr } = await supabaseAdmin.from("order_items").delete().in("id", plan.deleteIds);
+    if (deleteErr) throw new Error(`order_items stale delete failed: ${deleteErr.message}`);
   }
 
+  const itemsCost = isCancelled ? 0 : plan.itemsCost;
   const { error: costUpdateErr } = await supabaseAdmin
     .from("orders")
     .update({ items_cost: itemsCost } as never)
     .eq("id", orderId);
   if (costUpdateErr) throw new Error(`order cost recalc failed: ${costUpdateErr.message}`);
 
-  const orderItemsUpdated = currentItems.filter((item) => existingFallbackKeys.has(item.fallbackKey)).length;
-  const orderItemsInserted = currentItems.length - orderItemsUpdated;
-  const withCost = isCancelled ? 0 : costs.filter((cost) => cost > 0).length;
+  await saveOrderRefunds(supabaseAdmin, orderId, payload, refunds);
+
+  const orderItemsUpdated = plan.updated;
+  const orderItemsInserted = plan.inserted;
+  const withCost = plan.withCost;
+  const staleItems = plan.deleteIds;
 
   return {
     orderId,
@@ -1019,7 +1132,7 @@ export async function processShopifyOrder(payload: ShopifyOrderPayload) {
     stale_order_items_removed: staleItems.length,
     zero_quantity_items_skipped: zeroSkipped,
     order_items_with_cost: withCost,
-    order_items_missing_cost: currentItems.length - withCost,
+    order_items_missing_cost: plan.missingCost,
     affected_orders_recalculated: 1,
     stale_order_item_examples: [...staleExamples, ...zeroExamples].slice(0, 10),
     customer_name_outcome: customerNameOutcome,
