@@ -1,0 +1,74 @@
+// Orders Paid · المحصّل: money collected in the selected period.
+// COD/other = archived in Shopify that day; Kashier = payout day (T+2 business days) net of fees.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { egp } from "@/lib/format";
+import { usePeriod } from "./period-filter";
+
+const db = supabase as any;
+
+export function OrdersPaidTab() {
+  const period = usePeriod();
+  const sum = useQuery({
+    queryKey: ["collections", period.from, period.to],
+    queryFn: async () => {
+      const { data, error } = await db.rpc("fin_collections_summary", { p_from: period.from, p_to: period.to });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+  });
+  const rows = useQuery({
+    queryKey: ["collections-rows", period.from, period.to],
+    queryFn: async () => {
+      const { data, error } = await db.from("fin_collections").select("*").gte("collected_date", period.from).lte("collected_date", period.to).order("collected_date", { ascending: false }).limit(1000);
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
+  });
+  const S = sum.data as any;
+  const box = (label: string, value: any, note?: string) => (
+    <div className="rounded-md border p-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-lg font-semibold">{value == null ? "—" : egp(Number(value))}</div>
+      {note ? <div className="text-[11px] text-muted-foreground mt-1">{note}</div> : null}
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Orders Paid · الفلوس المحصّلة — {period.from} → {period.to}</CardTitle>
+          <CardDescription>كاش/غيره: يوم الأرشيف في شوبيفاي. كاشير: يوم التحويل (بعد يومين شغل من الأوردر) مهما الأوردر اتسلّم إمتى، بعد خصم 2.2٪ + 14٪ ضريبة و5 ج لكل تحويل.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {box("الإجمالي المحصّل · Total collected", S?.total_collected, `${S?.orders ?? 0} orders`)}
+          {box("كاش عند الاستلام · COD", S?.cod?.amount, `${S?.cod?.orders ?? 0} orders`)}
+          {box("كاشير صافي · Kashier net", S?.kashier?.net_received, `${S?.kashier?.orders ?? 0} orders · paid ${egp(Number(S?.kashier?.paid_by_customers ?? 0))} − fees ${egp(Number(S?.kashier?.fees_incl_vat ?? 0))} − transfers ${egp(Number(S?.kashier?.transfer_fees ?? 0))}`)}
+          {box("طرق تانية · Other", S?.other?.amount, `${S?.other?.orders ?? 0} orders`)}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 overflow-x-auto">
+          <Table>
+            <TableHeader><TableRow>{["Collected", "Order", "Order date", "Channel", "Paid", "Fees", "Net"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>
+              {(rows.data ?? []).map((r: any) => (
+                <TableRow key={`${r.basis}-${r.order_id}`}>
+                  <TableCell>{r.collected_date}</TableCell><TableCell>{r.order_number}</TableCell><TableCell>{r.order_date}</TableCell>
+                  <TableCell><Badge variant="outline">{r.channel === "kashier" ? "Kashier" : r.channel === "cod" ? "COD" : "Other"}</Badge></TableCell>
+                  <TableCell>{egp(Number(r.gross))}</TableCell><TableCell>{Number(r.fees) ? egp(Number(r.fees)) : "—"}</TableCell>
+                  <TableCell className="font-medium">{egp(Number(r.net))}</TableCell>
+                </TableRow>
+              ))}
+              {!rows.data?.length ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">مفيش تحصيلات في الفترة دي</TableCell></TableRow> : null}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
