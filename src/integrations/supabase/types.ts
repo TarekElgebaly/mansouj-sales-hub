@@ -280,6 +280,13 @@ export type Database = {
             foreignKeyName: "fin_cash_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_kashier_orders"
             referencedColumns: ["order_id"]
           },
@@ -333,6 +340,13 @@ export type Database = {
           order_status_at_confirmation?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_historical_collected_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "fin_historical_collected_order_id_fkey"
             columns: ["order_id"]
@@ -1198,6 +1212,13 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_kashier_orders"
             referencedColumns: ["order_id"]
           },
@@ -1210,6 +1231,60 @@ export type Database = {
           },
           {
             foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_archive_events: {
+        Row: {
+          event: string
+          happened_at: string
+          order_id: string
+          recorded_at: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          event: string
+          happened_at: string
+          order_id: string
+          recorded_at?: string
+          source?: string
+        }
+        Update: {
+          event?: string
+          happened_at?: string
+          order_id?: string
+          recorded_at?: string
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_archive_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_archive_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_archive_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_archive_events_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
@@ -1265,6 +1340,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
+            columns: ["matched_order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_intake_logs_matched_order_id_fkey"
             columns: ["matched_order_id"]
@@ -1382,6 +1464,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_kashier_orders"
             referencedColumns: ["order_id"]
           },
@@ -1429,6 +1518,13 @@ export type Database = {
             foreignKeyName: "order_notes_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_kashier_orders"
             referencedColumns: ["order_id"]
           },
@@ -1441,6 +1537,75 @@ export type Database = {
           },
           {
             foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_payment_transactions: {
+        Row: {
+          amount: number
+          gateway: string | null
+          kind: string
+          order_id: string
+          parent_transaction_id: string | null
+          processed_at: string | null
+          shopify_order_id: string
+          shopify_transaction_id: string
+          status: string
+          synced_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          gateway?: string | null
+          kind: string
+          order_id: string
+          parent_transaction_id?: string | null
+          processed_at?: string | null
+          shopify_order_id: string
+          shopify_transaction_id: string
+          status: string
+          synced_at?: string
+        }
+        Update: {
+          amount?: number
+          gateway?: string | null
+          kind?: string
+          order_id?: string
+          parent_transaction_id?: string | null
+          processed_at?: string | null
+          shopify_order_id?: string
+          shopify_transaction_id?: string
+          status?: string
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
@@ -1512,6 +1677,13 @@ export type Database = {
             foreignKeyName: "order_refunds_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_kashier_orders"
             referencedColumns: ["order_id"]
           },
@@ -1542,6 +1714,8 @@ export type Database = {
           customer_full_name: string
           customer_id: string | null
           delivered: boolean
+          first_archived_at: string | null
+          first_archived_source: string | null
           full_address: string | null
           id: string
           internal_notes: string | null
@@ -1555,6 +1729,7 @@ export type Database = {
           original_total_price: number | null
           packaging_cost: number
           payment_gateway: string | null
+          payments_synced_at: string | null
           phone: string
           profit: number | null
           refund_status: string
@@ -1584,6 +1759,8 @@ export type Database = {
           customer_full_name: string
           customer_id?: string | null
           delivered?: boolean
+          first_archived_at?: string | null
+          first_archived_source?: string | null
           full_address?: string | null
           id?: string
           internal_notes?: string | null
@@ -1597,6 +1774,7 @@ export type Database = {
           original_total_price?: number | null
           packaging_cost?: number
           payment_gateway?: string | null
+          payments_synced_at?: string | null
           phone: string
           profit?: never
           refund_status?: string
@@ -1625,6 +1803,8 @@ export type Database = {
           customer_full_name?: string
           customer_id?: string | null
           delivered?: boolean
+          first_archived_at?: string | null
+          first_archived_source?: string | null
           full_address?: string | null
           id?: string
           internal_notes?: string | null
@@ -1638,6 +1818,7 @@ export type Database = {
           original_total_price?: number | null
           packaging_cost?: number
           payment_gateway?: string | null
+          payments_synced_at?: string | null
           phone?: string
           profit?: never
           refund_status?: string
@@ -2260,6 +2441,64 @@ export type Database = {
       }
     }
     Views: {
+      fin_collected_payments: {
+        Row: {
+          amount: number | null
+          gateway: string | null
+          order_id: string | null
+          processed_at: string | null
+          shopify_transaction_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_collection_review: {
+        Row: {
+          first_archived_at: string | null
+          first_archived_source: string | null
+          flags: string[] | null
+          net_collected: number | null
+          order_date: string | null
+          order_id: string | null
+          order_number: string | null
+          order_value: number | null
+          paid: number | null
+          payments: number | null
+          refunded_after_payment: number | null
+          shopify_archived_at: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_collections: {
         Row: {
           basis: string | null
@@ -2350,6 +2589,18 @@ export type Database = {
           shipping_cost: number | null
           shipping_is_default_estimate: boolean | null
           shopify_current_total: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_order_financial_events: {
+        Row: {
+          amount: number | null
+          event: string | null
+          happened_at: string | null
+          note: string | null
+          order_id: string | null
+          order_number: string | null
         }
         ComputedFields: never
         Relationships: []
