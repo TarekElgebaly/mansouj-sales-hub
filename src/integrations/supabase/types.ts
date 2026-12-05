@@ -219,6 +219,7 @@ export type Database = {
           purchase_id: string | null
           source: string
           status: string
+          supplier_payment_id: string | null
           txn_date: string
         }
         ComputedFields: never
@@ -237,6 +238,7 @@ export type Database = {
           purchase_id?: string | null
           source?: string
           status?: string
+          supplier_payment_id?: string | null
           txn_date: string
         }
         Update: {
@@ -254,6 +256,7 @@ export type Database = {
           purchase_id?: string | null
           source?: string
           status?: string
+          supplier_payment_id?: string | null
           txn_date?: string
         }
         Relationships: [
@@ -284,13 +287,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fin_cash_transactions_purchase_id_fkey"
-            columns: ["purchase_id"]
-            isOneToOne: false
-            referencedRelation: "fin_payables"
-            referencedColumns: ["purchase_id"]
           },
           {
             foreignKeyName: "fin_cash_transactions_purchase_id_fkey"
@@ -370,6 +366,110 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_inventory_receipt_lines: {
+        Row: {
+          id: string
+          inventory_item_id: string | null
+          purchase_line_id: string
+          quantity: number
+          receipt_id: string
+          shopify_adjusted_at: string | null
+          shopify_error: string | null
+          shopify_status: string
+          sku: string
+          unit_cost: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          inventory_item_id?: string | null
+          purchase_line_id: string
+          quantity: number
+          receipt_id: string
+          shopify_adjusted_at?: string | null
+          shopify_error?: string | null
+          shopify_status?: string
+          sku: string
+          unit_cost?: number | null
+        }
+        Update: {
+          id?: string
+          inventory_item_id?: string | null
+          purchase_line_id?: string
+          quantity?: number
+          receipt_id?: string
+          shopify_adjusted_at?: string | null
+          shopify_error?: string | null
+          shopify_status?: string
+          sku?: string
+          unit_cost?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_inventory_receipt_lines_purchase_line_id_fkey"
+            columns: ["purchase_line_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchase_line_receipts"
+            referencedColumns: ["purchase_line_id"]
+          },
+          {
+            foreignKeyName: "fin_inventory_receipt_lines_purchase_line_id_fkey"
+            columns: ["purchase_line_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchase_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_inventory_receipt_lines_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "fin_inventory_receipts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_inventory_receipts: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          notes: string | null
+          purchase_id: string
+          receipt_date: string
+          status: string
+          update_costs: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          notes?: string | null
+          purchase_id: string
+          receipt_date: string
+          status?: string
+          update_costs?: boolean
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          notes?: string | null
+          purchase_id?: string
+          receipt_date?: string
+          status?: string
+          update_costs?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_inventory_receipts_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_kashier_issues: {
         Row: {
           created_at: string
@@ -395,43 +495,413 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_payment_allocations: {
+        Row: {
+          amount: number
+          payment_id: string
+          purchase_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          payment_id: string
+          purchase_id: string
+        }
+        Update: {
+          amount?: number
+          payment_id?: string
+          purchase_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_payment_allocations_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_payment_allocations_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_purchase_lines: {
+        Row: {
+          color: string | null
+          created_at: string
+          discount: number
+          id: string
+          inventory_item_id: string | null
+          line_no: number | null
+          line_total: number | null
+          match_candidates: Json | null
+          match_status: string
+          product_type: string | null
+          purchase_id: string
+          quantity: number
+          shopify_variant_id: string | null
+          size: string | null
+          sku: string | null
+          supplier_description: string | null
+          tax: number
+          unit_cost: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          color?: string | null
+          created_at?: string
+          discount?: number
+          id?: string
+          inventory_item_id?: string | null
+          line_no?: number | null
+          line_total?: number | null
+          match_candidates?: Json | null
+          match_status?: string
+          product_type?: string | null
+          purchase_id: string
+          quantity?: number
+          shopify_variant_id?: string | null
+          size?: string | null
+          sku?: string | null
+          supplier_description?: string | null
+          tax?: number
+          unit_cost?: number | null
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          discount?: number
+          id?: string
+          inventory_item_id?: string | null
+          line_no?: number | null
+          line_total?: number | null
+          match_candidates?: Json | null
+          match_status?: string
+          product_type?: string | null
+          purchase_id?: string
+          quantity?: number
+          shopify_variant_id?: string | null
+          size?: string | null
+          sku?: string | null
+          supplier_description?: string | null
+          tax?: number
+          unit_cost?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_purchases: {
+        Row: {
+          amount: number
+          attachment_path: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          discount_total: number | null
+          due_date: string | null
+          extraction: Json | null
+          id: string
+          invoice_number: string | null
+          payment_terms: string | null
+          posted_at: string | null
+          purchase_date: string
+          reference: string | null
+          source: string
+          status: string
+          subtotal: number | null
+          supplier: string
+          supplier_id: string | null
+          tax_total: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          attachment_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          discount_total?: number | null
+          due_date?: string | null
+          extraction?: Json | null
+          id?: string
+          invoice_number?: string | null
+          payment_terms?: string | null
+          posted_at?: string | null
+          purchase_date: string
+          reference?: string | null
+          source?: string
+          status?: string
+          subtotal?: number | null
+          supplier: string
+          supplier_id?: string | null
+          tax_total?: number | null
+        }
+        Update: {
+          amount?: number
+          attachment_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          discount_total?: number | null
+          due_date?: string | null
+          extraction?: Json | null
+          id?: string
+          invoice_number?: string | null
+          payment_terms?: string | null
+          posted_at?: string | null
+          purchase_date?: string
+          reference?: string | null
+          source?: string
+          status?: string
+          subtotal?: number | null
+          supplier?: string
+          supplier_id?: string | null
+          tax_total?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "fin_purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_supplier_credits: {
         Row: {
           amount: number
           created_at: string
           created_by: string | null
-          description: string | null
-          due_date: string | null
+          credit_date: string
           id: string
-          purchase_date: string
+          kind: string
+          purchase_id: string | null
+          reason: string | null
           reference: string | null
-          status: string
-          supplier: string
+          supplier_id: string
         }
         ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
           created_by?: string | null
-          description?: string | null
-          due_date?: string | null
+          credit_date: string
           id?: string
-          purchase_date: string
+          kind?: string
+          purchase_id?: string | null
+          reason?: string | null
           reference?: string | null
-          status?: string
-          supplier: string
+          supplier_id: string
         }
         Update: {
           amount?: number
           created_at?: string
           created_by?: string | null
-          description?: string | null
+          credit_date?: string
+          id?: string
+          kind?: string
+          purchase_id?: string | null
+          reason?: string | null
+          reference?: string | null
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_supplier_credits_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_credits_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_credits_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_supplier_payments: {
+        Row: {
+          account_id: string | null
+          amount: number
+          bank: string | null
+          cheque_number: string | null
+          created_at: string
+          created_by: string | null
+          due_date: string | null
+          id: string
+          issue_date: string | null
+          method: string
+          notes: string | null
+          payment_date: string | null
+          reference: string | null
+          status: string
+          supplier_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string | null
+          amount: number
+          bank?: string | null
+          cheque_number?: string | null
+          created_at?: string
+          created_by?: string | null
           due_date?: string | null
           id?: string
-          purchase_date?: string
+          issue_date?: string | null
+          method?: string
+          notes?: string | null
+          payment_date?: string | null
           reference?: string | null
           status?: string
-          supplier?: string
+          supplier_id: string
+        }
+        Update: {
+          account_id?: string | null
+          amount?: number
+          bank?: string | null
+          cheque_number?: string | null
+          created_at?: string
+          created_by?: string | null
+          due_date?: string | null
+          id?: string
+          issue_date?: string | null
+          method?: string
+          notes?: string | null
+          payment_date?: string | null
+          reference?: string | null
+          status?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_supplier_payments_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "fin_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_payments_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_payments_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_supplier_sku_map: {
+        Row: {
+          approved_at: string
+          inventory_item_id: string | null
+          sku: string
+          supplier_id: string
+          supplier_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string
+          inventory_item_id?: string | null
+          sku: string
+          supplier_id: string
+          supplier_key: string
+        }
+        Update: {
+          approved_at?: string
+          inventory_item_id?: string | null
+          sku?: string
+          supplier_id?: string
+          supplier_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_supplier_sku_map_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_sku_map_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_suppliers: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          name_ar: string | null
+          notes: string | null
+          opening_balance: number | null
+          opening_date: string | null
+          payment_terms_days: number | null
+          phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          name_ar?: string | null
+          notes?: string | null
+          opening_balance?: number | null
+          opening_date?: string | null
+          payment_terms_days?: number | null
+          phone?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          name_ar?: string | null
+          notes?: string | null
+          opening_balance?: number | null
+          opening_date?: string | null
+          payment_terms_days?: number | null
+          phone?: string | null
         }
         Relationships: []
       }
@@ -1840,14 +2310,62 @@ export type Database = {
         Row: {
           amount: number | null
           due_date: string | null
+          kind: string | null
           outstanding: number | null
           paid: number | null
           purchase_date: string | null
           purchase_id: string | null
           supplier: string | null
+          supplier_id: string | null
         }
         ComputedFields: never
         Relationships: []
+      }
+      fin_purchase_cost_history: {
+        Row: {
+          invoice_number: string | null
+          previous_unit_cost: number | null
+          purchase_date: string | null
+          quantity: number | null
+          sku: string | null
+          supplier: string | null
+          unit_cost: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_purchase_line_receipts: {
+        Row: {
+          invoiced: number | null
+          purchase_id: string | null
+          purchase_line_id: string | null
+          received: number | null
+          sku: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          invoiced?: number | null
+          purchase_id?: string | null
+          purchase_line_id?: string | null
+          received?: never
+          sku?: string | null
+        }
+        Update: {
+          invoiced?: number | null
+          purchase_id?: string | null
+          purchase_line_id?: string | null
+          received?: never
+          sku?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fin_receivables: {
         Row: {
@@ -1861,6 +2379,101 @@ export type Database = {
           outstanding: number | null
           received: number | null
           shopify_archived: boolean | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_supplier_balances: {
+        Row: {
+          active: boolean | null
+          balance_owed: number | null
+          cash_obligations: number | null
+          cheques_and_scheduled: number | null
+          credits: number | null
+          invoices: number | null
+          name: string | null
+          name_ar: string | null
+          next_due: string | null
+          opening_balance: number | null
+          opening_recorded: boolean | null
+          overdue: number | null
+          paid: number | null
+          supplier_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean | null
+          balance_owed?: never
+          cash_obligations?: never
+          cheques_and_scheduled?: never
+          credits?: never
+          invoices?: never
+          name?: string | null
+          name_ar?: string | null
+          next_due?: never
+          opening_balance?: number | null
+          opening_recorded?: never
+          overdue?: never
+          paid?: never
+          supplier_id?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          balance_owed?: never
+          cash_obligations?: never
+          cheques_and_scheduled?: never
+          credits?: never
+          invoices?: never
+          name?: string | null
+          name_ar?: string | null
+          next_due?: never
+          opening_balance?: number | null
+          opening_recorded?: never
+          overdue?: never
+          paid?: never
+          supplier_id?: string | null
+        }
+        Relationships: []
+      }
+      fin_supplier_obligations: {
+        Row: {
+          amount: number | null
+          due_date: string | null
+          kind: string | null
+          ref: string | null
+          ref_id: string | null
+          supplier: string | null
+          supplier_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_supplier_open_items: {
+        Row: {
+          amount: number | null
+          doc_date: string | null
+          due_date: string | null
+          invoice_number: string | null
+          kind: string | null
+          open_amount: number | null
+          purchase_id: string | null
+          supplier: string | null
+          supplier_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_supplier_statement: {
+        Row: {
+          credit: number | null
+          debit: number | null
+          entry_date: string | null
+          kind: string | null
+          ref: string | null
+          running_balance: number | null
+          seq: number | null
+          status: string | null
+          supplier_id: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -1985,6 +2598,18 @@ export type Database = {
           score: number
           transaction_id: string
           txn_date: string
+        }[]
+      }
+      fin_supplier_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          days_left: number
+          due_date: string
+          kind: string
+          level: string
+          ref: string
+          supplier: string
         }[]
       }
       has_role: {
