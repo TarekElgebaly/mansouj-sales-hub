@@ -235,7 +235,7 @@ const prevPeriod = (p: Period): Period => {
   return { from: iso(pfrom), to: iso(pto), label: { ar: "الفترة اللي قبلها", en: "previous period" } };
 };
 
-async function figuresFor(client: any, period: Period): Promise<Figures> {
+export async function figuresFor(client: any, period: Period): Promise<Figures> {
   const [summary, refundsRes] = await Promise.all([
     getPeriodSummary(client, period.from, period.to),
     client.from("order_refunds")
