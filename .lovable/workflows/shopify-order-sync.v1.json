@@ -39,9 +39,30 @@
             "timeoutMs": 300000
           }
         }
+      },
+      {
+        "id": "node-1",
+        "label": "Lock sales-based salaries",
+        "step": {
+          "stepId": "payroll-snapshot",
+          "description": "Refreshes this month's sales-based salaries (Karim: 3.5% of last month's delivered sales) until day 10 (Cairo), then locks them from day 11. One database call; never fails the order sync.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 60000
+          }
+        }
       }
     ],
-    "edges": [],
+    "edges": [
+      {
+        "source": "node-0",
+        "target": "node-1",
+        "order": {}
+      }
+    ],
     "diagnostics": []
   },
   "current": true,
