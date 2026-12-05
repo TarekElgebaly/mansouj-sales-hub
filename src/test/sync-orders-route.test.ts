@@ -148,6 +148,20 @@ describe("sync-orders route — Phase 02A", () => {
     expect(listUrl.searchParams.get("updated_at_min")).toBe("2026-12-04T14:13:49.000Z"); // checkpoint − 5 min overlap
   });
 
+  it("scheduled sync filters by last-updated date: an order created 200 days ago and refunded today is picked up", async () => {
+    const old = shopOrder(9, "#5039", "2026-05-19T10:00:00Z");
+    old.updated_at = "2026-12-04T20:00:00Z"; // refunded/edited today
+    (old as any).financial_status = "partially_refunded";
+    shopifyOrders = [old];
+    await POST({ request: cronRequest() });
+    const listUrl = new URL(requestedUrls.find((u) => u.includes("/orders.json"))!);
+    expect(listUrl.searchParams.get("updated_at_min")).not.toBeNull();
+    expect(listUrl.searchParams.get("created_at_min")).toBeNull();
+    expect(listUrl.searchParams.get("status")).toBe("any");
+    expect(listUrl.searchParams.get("order")).toBe("updated_at asc");
+    expect(db.rows("orders").map((o) => o.order_number)).toEqual(["#5039"]);
+  });
+
   it("a failed order is retried when due and closed once it succeeds; no duplicates", async () => {
     await POST({ request: cronRequest() });
     db.rows("shopify_order_sync_failures")[0].last_failed_at = new Date(
