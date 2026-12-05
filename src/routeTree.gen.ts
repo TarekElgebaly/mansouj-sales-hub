@@ -46,6 +46,7 @@ import { Route as ApiOrdersExternalOrderIntakeRouteImport } from './routes/api/o
 import { Route as ApiOrdersApplyPendingIntakeRouteImport } from './routes/api/orders/apply-pending-intake'
 import { Route as ApiInventoryRefreshFromOrderEventRouteImport } from './routes/api/inventory/refresh-from-order-event'
 import { Route as ApiFinanceUnlockRouteImport } from './routes/api/finance/unlock'
+import { Route as ApiCfoAgentRouteImport } from './routes/api/cfo/agent'
 import { Route as ApiAuthEnsureSignupProfileRouteImport } from './routes/api/auth/ensure-signup-profile'
 import { Route as ApiWorkflowsWorkflowIdStepsRouteImport } from './routes/api/workflows/$workflowId/steps'
 import { Route as ApiPublicInventoryFlushRefreshQueueRouteImport } from './routes/api/public/inventory/flush-refresh-queue'
@@ -257,6 +258,11 @@ const ApiFinanceUnlockRoute = ApiFinanceUnlockRouteImport.update({
   path: '/api/finance/unlock',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCfoAgentRoute = ApiCfoAgentRouteImport.update({
+  id: '/api/cfo/agent',
+  path: '/api/cfo/agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthEnsureSignupProfileRoute =
   ApiAuthEnsureSignupProfileRouteImport.update({
     id: '/api/auth/ensure-signup-profile',
@@ -319,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
   '/api/orders/apply-pending-intake': typeof ApiOrdersApplyPendingIntakeRoute
@@ -365,6 +372,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
   '/api/orders/apply-pending-intake': typeof ApiOrdersApplyPendingIntakeRoute
@@ -413,6 +421,7 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
   '/api/orders/apply-pending-intake': typeof ApiOrdersApplyPendingIntakeRoute
@@ -461,6 +470,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/cfo/agent'
     | '/api/finance/unlock'
     | '/api/inventory/refresh-from-order-event'
     | '/api/orders/apply-pending-intake'
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/cfo/agent'
     | '/api/finance/unlock'
     | '/api/inventory/refresh-from-order-event'
     | '/api/orders/apply-pending-intake'
@@ -554,6 +565,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/cfo/agent'
     | '/api/finance/unlock'
     | '/api/inventory/refresh-from-order-event'
     | '/api/orders/apply-pending-intake'
@@ -593,6 +605,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiAuthEnsureSignupProfileRoute: typeof ApiAuthEnsureSignupProfileRoute
+  ApiCfoAgentRoute: typeof ApiCfoAgentRoute
   ApiFinanceUnlockRoute: typeof ApiFinanceUnlockRoute
   ApiInventoryRefreshFromOrderEventRoute: typeof ApiInventoryRefreshFromOrderEventRoute
   ApiOrdersApplyPendingIntakeRoute: typeof ApiOrdersApplyPendingIntakeRoute
@@ -888,6 +901,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFinanceUnlockRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cfo/agent': {
+      id: '/api/cfo/agent'
+      path: '/api/cfo/agent'
+      fullPath: '/api/cfo/agent'
+      preLoaderRoute: typeof ApiCfoAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/ensure-signup-profile': {
       id: '/api/auth/ensure-signup-profile'
       path: '/api/auth/ensure-signup-profile'
@@ -979,6 +999,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiAuthEnsureSignupProfileRoute: ApiAuthEnsureSignupProfileRoute,
+  ApiCfoAgentRoute: ApiCfoAgentRoute,
   ApiFinanceUnlockRoute: ApiFinanceUnlockRoute,
   ApiInventoryRefreshFromOrderEventRoute:
     ApiInventoryRefreshFromOrderEventRoute,
