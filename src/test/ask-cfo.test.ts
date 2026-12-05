@@ -35,3 +35,19 @@ describe("Ask CFO", () => {
     expect(ar.join(" ")).toContain("مبدئي");
   });
 });
+
+import { detectProduct, parseAmount } from "../lib/ask-cfo";
+describe("Ask CFO phase 03", () => {
+  it("routes the owner's example questions", () => {
+    expect(parseIntent("ليه أرباح الجيرسية قلت؟")).toBe("product");
+    expect(detectProduct("ليه أرباح الجيرسية قلت؟")).toBe("jersey");
+    expect(parseIntent("عندي كام فلوس في المخزون؟")).toBe("inventory");
+    expect(parseIntent("إيه الفلوس اللي لسه متحصلتش؟")).toBe("receivables");
+    expect(parseIntent("إيه المنتجات اللي محتاج أزود مخزونها؟")).toBe("reorder");
+    expect(parseIntent("لو اشتريت بضاعة بـ300 ألف جنيه، السيولة هتكفي؟")).toBe("scenario");
+    expect(parseIntent("إيه المشاكل المالية اللي محتاجة تدخلي النهارده؟")).toBe("issues");
+    expect(parseIntent("طب والشهر اللي فات؟")).toBeNull(); // follow-up keeps the previous intent
+    expect(parseAmount("لو اشتريت بضاعة بـ300 ألف جنيه")).toBe(300000);
+    expect(parseAmount("if I buy 1.5 million")).toBe(1500000);
+  });
+});

@@ -4,13 +4,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { askCfo, type Lang } from "@/lib/ask-cfo";
+import { askCfo, type CfoContext, type Lang } from "@/lib/ask-cfo";
 
 type Msg = { role: "user" | "cfo"; lines: string[]; dir: "rtl" | "ltr" };
 
 const SUGGESTIONS: Record<Lang, string[]> = {
-  ar: ["كسبنا كام الشهر ده؟", "مبيعات الشهر اللي فات", "المرتجعات في نوفمبر", "قيمة المخزون", "إيه أهم المشاكل؟"],
-  en: ["Profit this month", "Sales last month", "Refunds in November", "Inventory value", "Top audit issues"],
+  ar: ["كسبنا كام الشهر ده؟", "ليه أرباح الجيرسي قلت؟", "عندي كام فلوس في المخزون؟", "إيه الفلوس اللي لسه متحصلتش؟", "إيه المنتجات اللي محتاج أزود مخزونها؟", "لو اشتريت بضاعة بـ300 ألف جنيه، السيولة هتكفي؟", "إيه المشاكل المالية اللي محتاجة تدخلي النهارده؟", "قارن الشهر ده بالشهر اللي فات"],
+  en: ["Profit this month", "Why did jersey profit drop?", "Inventory value", "What is still uncollected?", "What should I reorder?", "If I buy stock for 300k, is cash enough?", "What needs my attention today?", "Compare this month with last month"],
 };
 
 export function AskCfoTab() {
@@ -18,6 +18,7 @@ export function AskCfoTab() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [ctx, setCtx] = useState<CfoContext>(null);
 
   const ask = async (text: string) => {
     const question = text.trim();
@@ -26,7 +27,8 @@ export function AskCfoTab() {
     setBusy(true);
     setMsgs((m) => [...m, { role: "user", lines: [question], dir: /[؀-ۿ]/.test(question) ? "rtl" : "ltr" }]);
     try {
-      const res = await askCfo(supabase, question, lang);
+      const res = await askCfo(supabase, question, lang, ctx);
+      setCtx(res.context);
       setMsgs((m) => [...m, { role: "cfo", lines: res.lines, dir: res.lang === "ar" ? "rtl" : "ltr" }]);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
