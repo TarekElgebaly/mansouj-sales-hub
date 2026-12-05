@@ -30,6 +30,7 @@ export function CashTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["cfo-cash"] });
   const pos = useQuery({ queryKey: ["cfo-cash", "pos"], queryFn: () => getCashPosition(supabase) });
   const flow = useQuery({ queryKey: ["cfo-cash", "flow"], queryFn: () => getCashFlow(supabase, 12) });
+  const coll = useQuery({ queryKey: ["cfo-cash", "coll"], queryFn: async () => (await db.rpc("fin_collections_monthly", { p_months: 12 })).data ?? [] });
   const accounts = useQuery({ queryKey: ["cfo-cash", "acc"], queryFn: async () => (await db.from("fin_accounts").select("*").order("name")).data ?? [] });
   const txns = useQuery({ queryKey: ["cfo-cash", "txn"], queryFn: async () => (await db.from("fin_cash_transactions").select("*, fin_accounts(name), orders(order_number)").order("txn_date", { ascending: false }).limit(200)).data ?? [] });
   const sugg = useQuery({ queryKey: ["cfo-cash", "sugg"], queryFn: () => getReconSuggestions(supabase) });
@@ -107,7 +108,9 @@ export function CashTab() {
                 <TableCell className="font-medium">{egp(Number(k.expected_transfer))}</TableCell>
                 <TableCell>{k.received == null ? "—" : egp(Number(k.received))}</TableCell>
                 <TableCell>{k.difference == null ? "—" : egp(Number(k.difference))}</TableCell>
-                <TableCell><Badge variant={k.status === "matched" ? "secondary" : k.status === "difference" ? "destructive" : "outline"}>{{ upcoming: "جاي", not_recorded: "مش متسجل", matched: "مطابق", difference: "فرق" }[k.status as string] ?? k.status}</Badge></TableCell>
+                <TableCell><Badge variant={k.status === "matched" ? "secondary" : k.status === "difference" ? "destructive" : "outline"}>{({ upcoming: "جاي", not_recorded: "مش متسجل", matched: "مطابق", difference: "فرق", owner_confirmed: "متحصّل (تأكيدك)", reported_missing: "ناقص" } as Record<string, string>)[k.status as string] ?? k.status}</Badge>
+                  {k.status !== "reported_missing" && k.payout_date <= new Date().toISOString().slice(0, 10) ? <Button size="sm" variant="ghost" onClick={() => run(() => db.from("fin_kashier_issues").upsert({ payout_date: k.payout_date, note: "reported missing/delayed", resolved: false }))}>بلّغ ناقص</Button> : null}
+                  {k.status === "reported_missing" ? <Button size="sm" variant="ghost" onClick={() => run(() => db.from("fin_kashier_issues").update({ resolved: true }).eq("payout_date", k.payout_date))}>اتحلّت</Button> : null}</TableCell>
               </TableRow>))}</TableBody></Table></div>
           <div className="flex flex-wrap gap-2 items-center text-sm">
             <span>Official holidays (no transfers) · أجازات رسمية:</span>
@@ -120,12 +123,12 @@ export function CashTab() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Monthly cash flow · التدفق النقدي</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Monthly cash flow · التدفق النقدي</CardTitle>
+          <CardDescription>Collected = archive (COD/other) + Kashier payouts (owner-confirmed up to 5 Dec 2026, bank-confirmed after). Recorded = bank/cash movements you entered.</CardDescription></CardHeader>
         <CardContent>
-          <Table><TableHeader><TableRow><TableHead>Month</TableHead><TableHead>In</TableHead><TableHead>Out</TableHead><TableHead>Net</TableHead></TableRow></TableHeader>
-            <TableBody>{(flow.data ?? []).map((r: any) => (
-              <TableRow key={r.month}><TableCell>{r.month}</TableCell><TableCell>{egp(Number(r.inflow))}</TableCell><TableCell>{egp(Number(r.outflow))}</TableCell><TableCell>{egp(Number(r.net))}</TableCell></TableRow>))}
-              {!flow.data?.length ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">No cash recorded yet · مفيش حركات متسجلة</TableCell></TableRow> : null}
+          <Table><TableHeader><TableRow><TableHead>Month</TableHead><TableHead>Collected · المحصّل</TableHead><TableHead>Kashier expected, unconfirmed</TableHead><TableHead>Recorded in</TableHead><TableHead>Recorded out</TableHead></TableRow></TableHeader>
+            <TableBody>{(coll.data ?? []).map((r: any) => { const f = (flow.data ?? []).find((x: any) => x.month === r.month) as any; return (
+              <TableRow key={r.month}><TableCell>{r.month}</TableCell><TableCell>{egp(Number(r.collected))}</TableCell><TableCell>{Number(r.kashier_unconfirmed) ? egp(Number(r.kashier_unconfirmed)) : "—"}</TableCell><TableCell>{f ? egp(Number(f.inflow)) : "—"}</TableCell><TableCell>{f ? egp(Number(f.outflow)) : "—"}</TableCell></TableRow>); })}
             </TableBody></Table>
         </CardContent>
       </Card>

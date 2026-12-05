@@ -42,29 +42,32 @@ export function OrdersPaidTab() {
       <Card>
         <CardHeader>
           <CardTitle>Orders Paid · الفلوس المحصّلة — {period.from} → {period.to}</CardTitle>
-          <CardDescription>كاش/غيره: يوم الأرشيف في شوبيفاي. كاشير: يوم التحويل (بعد يومين شغل من الأوردر) مهما الأوردر اتسلّم إمتى، بعد خصم 2.2٪ + 14٪ ضريبة و5 ج لكل تحويل.</CardDescription>
+          <CardDescription>كاشير لحد 5 ديسمبر 2026 محسوب متحصّل بتأكيدك؛ بعد كده بيتأكد بالإيداع المتسجل. كاش/غيره: يوم الأرشيف في شوبيفاي. كاشير: يوم التحويل (بعد يومين شغل من الأوردر) مهما الأوردر اتسلّم إمتى، بعد خصم 2.2٪ + 14٪ ضريبة و5 ج لكل تحويل.</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {box("الإجمالي المحصّل · Total collected", S?.total_collected, `${S?.orders ?? 0} orders`)}
           {box("كاش عند الاستلام · COD", S?.cod?.amount, `${S?.cod?.orders ?? 0} orders`)}
           {box("كاشير صافي · Kashier net", S?.kashier?.net_received, `${S?.kashier?.orders ?? 0} orders · paid ${egp(Number(S?.kashier?.paid_by_customers ?? 0))} − fees ${egp(Number(S?.kashier?.fees_incl_vat ?? 0))} − transfers ${egp(Number(S?.kashier?.transfer_fees ?? 0))}`)}
           {box("طرق تانية · Other", S?.other?.amount, `${S?.other?.orders ?? 0} orders`)}
+          {box("كاشير متوقع ومش متأكد · Kashier expected, no deposit recorded", S?.kashier?.expected_unconfirmed?.net, `${S?.kashier?.expected_unconfirmed?.orders ?? 0} orders · not counted above`)}
+          {box("كاشير متبلّغ ناقص · Reported missing", S?.kashier?.reported_missing?.net, `${S?.kashier?.reported_missing?.orders ?? 0} orders · not counted above`)}
         </CardContent>
       </Card>
       <Card>
         <CardContent className="pt-4 overflow-x-auto">
           <Table>
-            <TableHeader><TableRow>{["Collected", "Order", "Order date", "Channel", "Paid", "Fees", "Net"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+            <TableHeader><TableRow>{["Collected", "Order", "Order date", "Channel", "Status", "Paid", "Fees", "Net"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
             <TableBody>
               {(rows.data ?? []).map((r: any) => (
                 <TableRow key={`${r.basis}-${r.order_id}`}>
                   <TableCell>{r.collected_date}</TableCell><TableCell>{r.order_number}</TableCell><TableCell>{r.order_date}</TableCell>
                   <TableCell><Badge variant="outline">{r.channel === "kashier" ? "Kashier" : r.channel === "cod" ? "COD" : "Other"}</Badge></TableCell>
+                  <TableCell>{({ collected: "متحصّل", owner_confirmed: "متحصّل (تأكيدك)", bank_confirmed: "متحصّل (بنك)", expected_unconfirmed: "متوقع", reported_missing: "ناقص" } as Record<string, string>)[r.collection_status] ?? r.collection_status}</TableCell>
                   <TableCell>{egp(Number(r.gross))}</TableCell><TableCell>{Number(r.fees) ? egp(Number(r.fees)) : "—"}</TableCell>
                   <TableCell className="font-medium">{egp(Number(r.net))}</TableCell>
                 </TableRow>
               ))}
-              {!rows.data?.length ? <TableRow><TableCell colSpan={7} className="text-muted-foreground">مفيش تحصيلات في الفترة دي</TableCell></TableRow> : null}
+              {!rows.data?.length ? <TableRow><TableCell colSpan={8} className="text-muted-foreground">مفيش تحصيلات في الفترة دي</TableCell></TableRow> : null}
             </TableBody>
           </Table>
         </CardContent>

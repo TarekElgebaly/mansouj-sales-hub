@@ -21,6 +21,7 @@ Rules:
 - You are read-only: you cannot change anything. Recommend actions; the owner performs them.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
 - Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
+- Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - Owner policy: an order archived in Shopify was delivered AND paid (collected); it is not a receivable. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
 - Net sales = gross sales − money refunds − store credit (refund date; cancelled orders excluded). Cost of goods uses recorded historical cost per sale, never today's cost. Inventory value = replacement value (current cost); acquisition cost unknown without purchase records. Net profit is provisional when a month has no recorded expenses.
 - Investigate before concluding: compare periods, drill into products/orders, quantify impact in EGP, rank by severity, give concrete next steps.
@@ -78,16 +79,16 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
     }
     case "cash_position": return rpc(c, "fin_cash_position");
     case "receivables": {
-      const { data, error } = await c.from("fin_receivables").select("order_number,order_date,order_status,channel,outstanding,shopify_archived").order("order_date");
+      const { data, error } = await c.from("fin_receivables").select("order_number,order_date,order_status,channel,outstanding,collection_status").order("order_date");
       if (error) throw new Error(error.message);
       const rows = (data ?? []).filter((r: any) => !a.channel || r.channel === a.channel);
       const totals: Record<string, { orders: number; amount: number }> = {};
       for (const r of rows) {
-        const k = `${r.channel}${r.shopify_archived ? "_marked_paid_in_shopify_unverified" : "_not_archived"}`;
+        const k = `${r.channel}_${r.collection_status}`;
         totals[k] = { orders: (totals[k]?.orders ?? 0) + 1, amount: Math.round(((totals[k]?.amount ?? 0) + Number(r.outstanding)) * 100) / 100 };
       }
       const grand = Object.values(totals).reduce((x, t) => x + t.amount, 0);
-      return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "not archived in Shopify (archive = delivered and paid) and no recorded cash matched", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
+      return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "COD/other: delivered, not archived, no matched cash. Kashier: collection_status pending / expected_unconfirmed / reported_missing", oldest_sample: rows.slice(0, a.limit ?? 15) };
     }
     case "kashier_payouts": {
       const { data, error } = await c.from("fin_kashier_settlements").select("*").gte("payout_date", a.from).lte("payout_date", a.to).order("payout_date");
