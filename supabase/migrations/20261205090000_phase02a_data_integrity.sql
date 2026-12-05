@@ -191,29 +191,25 @@ GRANT SELECT ON public.order_sync_health TO authenticated;
 GRANT SELECT ON public.order_sync_health TO service_role;
 
 -- 7. Scheduled reconciliation every 15 minutes (fallback to webhooks).
---    The shared secret is generated here, inside the database, and kept in a
---    private schema that the API does not expose (no grants to anon or
---    authenticated). Nobody types or sees it: the job reads it from there and
+--    The shared secret is generated here, inside the database, and kept in
+--    public.app_secrets behind RLS with no policies and no grants to anon or
+--    authenticated. Nobody types or sees it: the job reads it from there and
 --    the app checks it with the function below (service role only).
-CREATE SCHEMA IF NOT EXISTS private;
-REVOKE ALL ON SCHEMA private FROM PUBLIC;
-DO $$ BEGIN
-  REVOKE ALL ON SCHEMA private FROM anon, authenticated;
-EXCEPTION WHEN undefined_object THEN NULL;
-END $$;
-
-CREATE TABLE IF NOT EXISTS private.app_secrets (
+CREATE TABLE IF NOT EXISTS public.app_secrets (
   name text PRIMARY KEY,
   value text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-REVOKE ALL ON private.app_secrets FROM PUBLIC;
+ALTER TABLE public.app_secrets ENABLE ROW LEVEL SECURITY;
+-- No policies at all: app users can never read or write it through the API.
+REVOKE ALL ON public.app_secrets FROM PUBLIC;
 DO $$ BEGIN
-  REVOKE ALL ON private.app_secrets FROM anon, authenticated;
+  REVOKE ALL ON public.app_secrets FROM anon, authenticated;
+  GRANT ALL ON public.app_secrets TO service_role;
 EXCEPTION WHEN undefined_object THEN NULL;
 END $$;
 
-INSERT INTO private.app_secrets (name, value)
+INSERT INTO public.app_secrets (name, value)
 VALUES ('order_sync_cron_secret',
         replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
 ON CONFLICT (name) DO NOTHING;
@@ -224,7 +220,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $fn$
 DECLARE
   expected text;
 BEGIN
-  SELECT value INTO expected FROM private.app_secrets
+  SELECT value INTO expected FROM public.app_secrets
   WHERE name = 'order_sync_cron_secret' LIMIT 1;
   RETURN expected IS NOT NULL AND p_secret IS NOT NULL AND length(p_secret) = length(expected)
     AND p_secret = expected;
@@ -254,7 +250,7 @@ BEGIN
         headers := jsonb_build_object(
           'Content-Type', 'application/json',
           'x-order-sync-secret',
-          (SELECT value FROM private.app_secrets WHERE name = 'order_sync_cron_secret')
+          (SELECT value FROM public.app_secrets WHERE name = 'order_sync_cron_secret')
         ),
         body := '{"mode":"incremental"}'::jsonb,
         timeout_milliseconds := 120000
