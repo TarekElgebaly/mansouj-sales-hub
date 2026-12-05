@@ -42,9 +42,11 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
         if (body.file_base64) {
           const bytes = Uint8Array.from(atob(body.file_base64), (c) => c.charCodeAt(0));
           attachment_path = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}-${(body.filename ?? "invoice").replace(/[^\w.-]+/g, "_")}`;
-          const up = await db.storage.from("supplier-invoices").upload(attachment_path, bytes, {
-            contentType: body.mime ?? "application/octet-stream",
-          });
+          const up = await auth.supabaseAdmin.storage
+            .from("supplier-invoices")
+            .upload(attachment_path, bytes, {
+              contentType: body.mime ?? "application/octet-stream",
+            });
           if (up.error)
             return Response.json({ error: `upload: ${up.error.message}` }, { status: 500 });
         }

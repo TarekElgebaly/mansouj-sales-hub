@@ -48,6 +48,7 @@ import { Route as ApiOrdersApplyPendingIntakeRouteImport } from './routes/api/or
 import { Route as ApiInventoryRefreshFromOrderEventRouteImport } from './routes/api/inventory/refresh-from-order-event'
 import { Route as ApiFinanceUnlockRouteImport } from './routes/api/finance/unlock'
 import { Route as ApiCfoReceiptPushRouteImport } from './routes/api/cfo/receipt-push'
+import { Route as ApiCfoInvoiceFileRouteImport } from './routes/api/cfo/invoice-file'
 import { Route as ApiCfoInvoiceExtractRouteImport } from './routes/api/cfo/invoice-extract'
 import { Route as ApiCfoAgentRouteImport } from './routes/api/cfo/agent'
 import { Route as ApiAuthEnsureSignupProfileRouteImport } from './routes/api/auth/ensure-signup-profile'
@@ -271,6 +272,11 @@ const ApiCfoReceiptPushRoute = ApiCfoReceiptPushRouteImport.update({
   path: '/api/cfo/receipt-push',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCfoInvoiceFileRoute = ApiCfoInvoiceFileRouteImport.update({
+  id: '/api/cfo/invoice-file',
+  path: '/api/cfo/invoice-file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCfoInvoiceExtractRoute = ApiCfoInvoiceExtractRouteImport.update({
   id: '/api/cfo/invoice-extract',
   path: '/api/cfo/invoice-extract',
@@ -346,6 +352,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
+  '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
   '/api/cfo/receipt-push': typeof ApiCfoReceiptPushRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
@@ -396,6 +403,7 @@ export interface FileRoutesByTo {
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
+  '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
   '/api/cfo/receipt-push': typeof ApiCfoReceiptPushRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
@@ -448,6 +456,7 @@ export interface FileRoutesById {
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
+  '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
   '/api/cfo/receipt-push': typeof ApiCfoReceiptPushRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
@@ -500,6 +509,7 @@ export interface FileRouteTypes {
     | '/api/auth/ensure-signup-profile'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
+    | '/api/cfo/invoice-file'
     | '/api/cfo/receipt-push'
     | '/api/finance/unlock'
     | '/api/inventory/refresh-from-order-event'
@@ -550,6 +560,7 @@ export interface FileRouteTypes {
     | '/api/auth/ensure-signup-profile'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
+    | '/api/cfo/invoice-file'
     | '/api/cfo/receipt-push'
     | '/api/finance/unlock'
     | '/api/inventory/refresh-from-order-event'
@@ -601,6 +612,7 @@ export interface FileRouteTypes {
     | '/api/auth/ensure-signup-profile'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
+    | '/api/cfo/invoice-file'
     | '/api/cfo/receipt-push'
     | '/api/finance/unlock'
     | '/api/inventory/refresh-from-order-event'
@@ -643,6 +655,7 @@ export interface RootRouteChildren {
   ApiAuthEnsureSignupProfileRoute: typeof ApiAuthEnsureSignupProfileRoute
   ApiCfoAgentRoute: typeof ApiCfoAgentRoute
   ApiCfoInvoiceExtractRoute: typeof ApiCfoInvoiceExtractRoute
+  ApiCfoInvoiceFileRoute: typeof ApiCfoInvoiceFileRoute
   ApiCfoReceiptPushRoute: typeof ApiCfoReceiptPushRoute
   ApiFinanceUnlockRoute: typeof ApiFinanceUnlockRoute
   ApiInventoryRefreshFromOrderEventRoute: typeof ApiInventoryRefreshFromOrderEventRoute
@@ -953,6 +966,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCfoReceiptPushRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cfo/invoice-file': {
+      id: '/api/cfo/invoice-file'
+      path: '/api/cfo/invoice-file'
+      fullPath: '/api/cfo/invoice-file'
+      preLoaderRoute: typeof ApiCfoInvoiceFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cfo/invoice-extract': {
       id: '/api/cfo/invoice-extract'
       path: '/api/cfo/invoice-extract'
@@ -1062,6 +1082,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthEnsureSignupProfileRoute: ApiAuthEnsureSignupProfileRoute,
   ApiCfoAgentRoute: ApiCfoAgentRoute,
   ApiCfoInvoiceExtractRoute: ApiCfoInvoiceExtractRoute,
+  ApiCfoInvoiceFileRoute: ApiCfoInvoiceFileRoute,
   ApiCfoReceiptPushRoute: ApiCfoReceiptPushRoute,
   ApiFinanceUnlockRoute: ApiFinanceUnlockRoute,
   ApiInventoryRefreshFromOrderEventRoute:

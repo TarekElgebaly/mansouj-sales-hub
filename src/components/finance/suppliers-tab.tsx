@@ -792,9 +792,9 @@ function useLines(purchaseId: string) {
 }
 
 async function openAttachment(path: string) {
-  const { data, error } = await db.storage.from("supplier-invoices").createSignedUrl(path, 300);
-  if (error) toast.error(error.message);
-  else window.open(data.signedUrl, "_blank", "noopener");
+  const r = await api("/api/cfo/invoice-file", { path });
+  if (!r.ok) toast.error(r.data.error ?? "Failed");
+  else window.open(r.data.url, "_blank", "noopener");
 }
 
 function DraftEditor({
