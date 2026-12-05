@@ -219,15 +219,8 @@ DROP POLICY IF EXISTS "fin_inventory_receipt_lines finance" ON public.fin_invent
 CREATE POLICY "fin_inventory_receipt_lines finance" ON public.fin_inventory_receipt_lines FOR ALL TO authenticated
   USING (public.can_finance(auth.uid())) WITH CHECK (public.can_finance(auth.uid()));
 
--- 5. Invoice attachments (private bucket, finance only) -------------------------
-INSERT INTO storage.buckets (id, name, public) VALUES ('supplier-invoices', 'supplier-invoices', false)
-ON CONFLICT (id) DO NOTHING;
-DROP POLICY IF EXISTS "supplier invoices finance read" ON storage.objects;
-CREATE POLICY "supplier invoices finance read" ON storage.objects FOR SELECT TO authenticated
-  USING (bucket_id = 'supplier-invoices' AND public.can_finance(auth.uid()));
-DROP POLICY IF EXISTS "supplier invoices finance write" ON storage.objects;
-CREATE POLICY "supplier invoices finance write" ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'supplier-invoices' AND public.can_finance(auth.uid()));
+-- 5. Invoice attachments: private Storage bucket 'supplier-invoices' (created via the
+--    Storage API, no public access); only finance-authorized server routes read/write it.
 
 -- 6. Read models -----------------------------------------------------------------
 -- Open amount per posted invoice after allocations and linked credits, then FIFO
