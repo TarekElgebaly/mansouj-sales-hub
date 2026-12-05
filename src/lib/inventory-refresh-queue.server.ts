@@ -383,9 +383,12 @@ export async function processInventoryRefreshQueue(
 export async function isDuplicateWebhookDelivery(
   supabaseAdmin: any,
   webhookId: string | null,
-  topic: string,
-  shopifyOrderId: string | null,
+  _topic: string,
+  _shopifyOrderId: string | null,
 ): Promise<boolean> {
+  // Phase 02A: this only CHECKS. A delivery is recorded by
+  // recordWebhookDelivery() after it was processed successfully, so a delivery
+  // that failed (HTTP 500) is processed again when Shopify retries it.
   if (!webhookId) return false;
   const { data, error } = await supabaseAdmin
     .from("shopify_webhook_deliveries")
@@ -396,7 +399,17 @@ export async function isDuplicateWebhookDelivery(
     console.warn("[inventory-refresh-queue] dedup lookup failed:", error.message);
     return false;
   }
-  if (data) return true;
+  return Boolean(data);
+}
+
+/** Record a webhook delivery as processed. Best effort; never throws. */
+export async function recordWebhookDelivery(
+  supabaseAdmin: any,
+  webhookId: string | null,
+  topic: string,
+  shopifyOrderId: string | null,
+): Promise<void> {
+  if (!webhookId) return;
   await supabaseAdmin
     .from("shopify_webhook_deliveries")
     .insert({
@@ -408,5 +421,4 @@ export async function isDuplicateWebhookDelivery(
       () => null,
       () => null,
     );
-  return false;
 }

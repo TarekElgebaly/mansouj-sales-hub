@@ -3,6 +3,7 @@ import { verifyShopifyHmac } from "@/lib/shopify-webhook.server";
 import {
   enqueueInventoryRefresh,
   isDuplicateWebhookDelivery,
+  recordWebhookDelivery,
   scheduleOpportunisticFlush,
 } from "@/lib/inventory-refresh-queue.server";
 
@@ -62,6 +63,8 @@ export const Route = createFileRoute("/api/public/shopify/webhooks/fulfillments-
           });
           scheduleOpportunisticFlush(supabaseAdmin);
 
+          // Phase 02A: recorded only after success, so a failed delivery is retried.
+          await recordWebhookDelivery(supabaseAdmin, webhookId, "fulfillments/update", shopifyOrderId);
           return new Response(JSON.stringify({ ok: true, inventory_queue: enqRes }), {
             status: 200,
             headers: { "Content-Type": "application/json", ...CORS },
