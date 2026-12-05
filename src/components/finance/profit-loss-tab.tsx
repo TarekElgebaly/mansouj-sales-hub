@@ -2,7 +2,14 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { egp } from "@/lib/format";
 import { financeNumber, isCancelledOrder } from "@/lib/order-finance";
 import { calculateKashierFees } from "@/lib/kashier-fees";
@@ -15,22 +22,37 @@ export function ProfitLossTab() {
 
   const { data: orders } = useQuery({
     queryKey: ["pl-orders", from, to],
-    queryFn: async () => (await supabase.from("orders").select("total_selling_price,items_cost,shipping_cost,packaging_cost,payment_gateway,order_date,order_status")
-      .gte("order_date", from).lte("order_date", to)).data ?? [],
+    queryFn: async () =>
+      (
+        await supabase
+          .from("orders")
+          .select(
+            "total_selling_price,items_cost,shipping_cost,packaging_cost,payment_gateway,order_date,order_status",
+          )
+          .gte("order_date", from)
+          .lte("order_date", to)
+      ).data ?? [],
   });
   const { data: expenses } = useQuery({
     queryKey: ["pl-expenses", from, to],
     queryFn: async () => {
-      const { data } = await (supabase as any).from("expenses").select("category,amount,expense_date")
-        .gte("expense_date", from).lte("expense_date", to);
+      const { data } = await (supabase as any)
+        .from("expenses")
+        .select("category,amount,expense_date")
+        .gte("expense_date", from)
+        .lte("expense_date", to);
       return (data ?? []) as { category: string; amount: number; expense_date: string }[];
     },
   });
-  const { data: employees } = useQuery({
-    queryKey: ["pl-employees"],
+  const { data: payrollTotal } = useQuery({
+    queryKey: ["pl-employees", from, to],
     queryFn: async () => {
-      const { data } = await (supabase as any).from("employees").select("monthly_salary,active");
-      return (data ?? []) as { monthly_salary: number; active: boolean }[];
+      const { data, error } = await (supabase as any).rpc("fin_payroll_period", {
+        p_from: from,
+        p_to: to,
+      });
+      if (error) throw error;
+      return Number(data ?? 0);
     },
   });
 
@@ -47,13 +69,17 @@ export function ProfitLossTab() {
     }, 0);
   }, [orders]);
 
-  // Payroll = sum of active monthly salaries (one selected month)
-  const payroll = (employees ?? []).filter((e) => e.active).reduce((s, e) => s + Number(e.monthly_salary || 0), 0);
+  // Payroll per month: fixed salaries + Karim 3.5% of the previous month's net sales
+  const payroll = payrollTotal ?? 0;
 
   const byCategory = useMemo(() => {
     const map: Record<string, number> = {};
-    EXPENSE_CATEGORIES.forEach((c) => { map[c] = 0; });
-    (expenses ?? []).forEach((e) => { map[e.category] = (map[e.category] ?? 0) + Number(e.amount || 0); });
+    EXPENSE_CATEGORIES.forEach((c) => {
+      map[c] = 0;
+    });
+    (expenses ?? []).forEach((e) => {
+      map[e.category] = (map[e.category] ?? 0) + Number(e.amount || 0);
+    });
     return map;
   }, [expenses]);
   const expensesTotal = Object.values(byCategory).reduce((s, n) => s + n, 0);
@@ -76,7 +102,9 @@ export function ProfitLossTab() {
       </div>
 
       <Card className="mt-4">
-        <CardHeader><CardTitle className="text-base">Expense Breakdown</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">Expense Breakdown</CardTitle>
+        </CardHeader>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -93,7 +121,9 @@ export function ProfitLossTab() {
                   <TableRow key={b.label}>
                     <TableCell>{b.label}</TableCell>
                     <TableCell className="text-right">{egp(b.amount)}</TableCell>
-                    <TableCell className="text-right text-muted-foreground">{pct.toFixed(1)}%</TableCell>
+                    <TableCell className="text-right text-muted-foreground">
+                      {pct.toFixed(1)}%
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -115,7 +145,12 @@ function StatCard({ label, value, tone }: { label: string; value: number; tone?:
     <Card>
       <CardContent className="p-4">
         <div className="text-xs text-muted-foreground">{label}</div>
-        <div className={cn("text-2xl font-semibold mt-1", tone ? (value >= 0 ? "text-emerald-600" : "text-red-600") : "")}>
+        <div
+          className={cn(
+            "text-2xl font-semibold mt-1",
+            tone ? (value >= 0 ? "text-emerald-600" : "text-red-600") : "",
+          )}
+        >
           {egp(value)}
         </div>
       </CardContent>
