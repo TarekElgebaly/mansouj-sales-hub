@@ -41,10 +41,10 @@ describe("CFO gateway mapping (mocked, no AI calls)", () => {
     } }] }).mockResolvedValueOnce({ usage: { prompt_tokens: 4000, completion_tokens: 400 }, choices: [{ message: { role: "assistant", content: "Cash is verified." } }] });
     mocks.runTool.mockResolvedValue({ verified_cash: 123 });
     const response = await post();
-    expect(await response.json()).toEqual({ reply: "Cash is verified.", tools_used: ["cash_position"], model: "google/gemini-3.1-flash-lite", usage: { prompt_tokens: 8000, completion_tokens: 800 } });
+    expect(await response.json()).toEqual({ reply: "Cash is verified.", tools_used: ["cash_position"], model: "google/gemini-3.8-flash", usage: { prompt_tokens: 8000, completion_tokens: 800 } });
     expect(mocks.auth).toHaveBeenCalledWith(expect.any(Request), ["admin", "finance"]);
     expect(mocks.client).toHaveBeenCalledWith("test-token");
-    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ model: "google/gemini-3.1-flash-lite", tool_choice: "auto", tools: [{ type: "function", function: { name: "cash_position", parameters: { type: "object", properties: {} } } }] }), { maxRetries: 0 });
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ model: "google/gemini-3.8-flash", tool_choice: "auto", tools: [{ type: "function", function: { name: "cash_position", parameters: { type: "object", properties: {} } } }] }), { maxRetries: 0 });
     expect(mocks.generate.mock.calls[1]?.[0].messages).toContainEqual({ role: "tool", tool_call_id: "call-1", content: '{"verified_cash":123}' });
   });
 

@@ -63,7 +63,9 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
         .gte("refund_processed_at", `${a.from}T00:00:00+02:00`).lte("refund_processed_at", `${a.to}T23:59:59+02:00`).gt("amount_refunded", 0);
       if (error) throw new Error(error.message);
       const refunds: RefundRow[] = (data ?? []).map((r: any) => ({ ...r, order_status: r.orders?.order_status ?? null }));
-      return { engine: summary, with_accounting_rules: applyAccountingRules(summary, refunds) };
+      const f = applyAccountingRules(summary, refunds);
+      return { period: { from: a.from, to: a.to }, figures_egp: f, expenses_by_category: summary.operating_expenses?.by_category, data_quality: summary.data_quality,
+        labels: { verified: "sales, refunds, cogs (recorded), recorded expenses", estimate: "payment fees, default shipping, payroll (current salaries)", provisional_net_profit: f.expensesIncomplete } };
     }
     case "product_performance": {
       const rows: any[] = await rpc(c, "fin_product_performance", { p_from: a.from, p_to: a.to });
@@ -81,7 +83,8 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
         const k = `${r.channel}${r.shopify_archived ? "_marked_paid_in_shopify_unverified" : "_not_archived"}`;
         totals[k] = { orders: (totals[k]?.orders ?? 0) + 1, amount: Math.round(((totals[k]?.amount ?? 0) + Number(r.outstanding)) * 100) / 100 };
       }
-      return { totals, note: "no recorded cash matched; archived = owner marked paid in Shopify, not verified", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
+      const grand = Object.values(totals).reduce((x, t) => x + t.amount, 0);
+      return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "no recorded cash matched; archived = owner marked paid in Shopify, not verified", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
     }
     case "cash_flow_monthly": return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
     case "alerts": return rpc(c, "fin_alerts");

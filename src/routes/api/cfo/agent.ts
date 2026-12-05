@@ -7,7 +7,7 @@ import { cfoSystemPrompt, CFO_TOOLS, runCfoTool, userScopedClient } from "@/lib/
 
 // Lovable AI gateway (OpenAI-compatible chat completions). Efficient model with tool calling.
 export const CFO_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-export const CFO_AI_MODEL = "google/gemini-3.1-flash-lite";
+export const CFO_AI_MODEL = "google/gemini-3.8-flash";
 const MAX_TOOL_ROUNDS = 6;
 const MAX_HISTORY = 12;
 
