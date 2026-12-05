@@ -21,6 +21,7 @@ import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCustomersRouteImport } from './routes/_authenticated/customers'
 import { Route as AuthenticatedAreasRouteImport } from './routes/_authenticated/areas'
+import { Route as AuthenticatedAiCfoRouteImport } from './routes/_authenticated/ai-cfo'
 import { Route as ApiShopifyTestConnectionRouteImport } from './routes/api/shopify/test-connection'
 import { Route as ApiShopifySyncStatusRouteImport } from './routes/api/shopify/sync-status'
 import { Route as ApiShopifySyncProductsRouteImport } from './routes/api/shopify/sync-products'
@@ -113,6 +114,11 @@ const AuthenticatedCustomersRoute = AuthenticatedCustomersRouteImport.update({
 const AuthenticatedAreasRoute = AuthenticatedAreasRouteImport.update({
   id: '/areas',
   path: '/areas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAiCfoRoute = AuthenticatedAiCfoRouteImport.update({
+  id: '/ai-cfo',
+  path: '/ai-cfo',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const ApiShopifyTestConnectionRoute =
@@ -315,6 +321,7 @@ const ApiPublicShopifyWebhooksFulfillmentsCreateRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/ai-cfo': typeof AuthenticatedAiCfoRoute
   '/areas': typeof AuthenticatedAreasRoute
   '/customers': typeof AuthenticatedCustomersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -362,6 +369,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/ai-cfo': typeof AuthenticatedAiCfoRoute
   '/areas': typeof AuthenticatedAreasRoute
   '/customers': typeof AuthenticatedCustomersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -411,6 +419,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/ai-cfo': typeof AuthenticatedAiCfoRoute
   '/_authenticated/areas': typeof AuthenticatedAreasRoute
   '/_authenticated/customers': typeof AuthenticatedCustomersRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -460,6 +469,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/ai-cfo'
     | '/areas'
     | '/customers'
     | '/dashboard'
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/ai-cfo'
     | '/areas'
     | '/customers'
     | '/dashboard'
@@ -555,6 +566,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/ai-cfo'
     | '/_authenticated/areas'
     | '/_authenticated/customers'
     | '/_authenticated/dashboard'
@@ -724,6 +736,13 @@ declare module '@tanstack/react-router' {
       path: '/areas'
       fullPath: '/areas'
       preLoaderRoute: typeof AuthenticatedAreasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/ai-cfo': {
+      id: '/_authenticated/ai-cfo'
+      path: '/ai-cfo'
+      fullPath: '/ai-cfo'
+      preLoaderRoute: typeof AuthenticatedAiCfoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/shopify/test-connection': {
@@ -968,6 +987,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAiCfoRoute: typeof AuthenticatedAiCfoRoute
   AuthenticatedAreasRoute: typeof AuthenticatedAreasRoute
   AuthenticatedCustomersRoute: typeof AuthenticatedCustomersRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
@@ -980,6 +1000,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAiCfoRoute: AuthenticatedAiCfoRoute,
   AuthenticatedAreasRoute: AuthenticatedAreasRoute,
   AuthenticatedCustomersRoute: AuthenticatedCustomersRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
