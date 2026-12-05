@@ -12,7 +12,7 @@ vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (options: { se
 } }));
 vi.mock("@/lib/route-auth.server", () => ({ requireRoles: mocks.auth }));
 vi.mock("@/lib/cfo-agent-tools.server", () => ({
-  CFO_SYSTEM_PROMPT: "Read-only CFO", CFO_TOOLS: [{ name: "cash_position", parameters: { type: "object", properties: {} } }],
+  CFO_SYSTEM_PROMPT: "Read-only CFO", cfoSystemPrompt: () => "Read-only CFO", CFO_TOOLS: [{ name: "cash_position", parameters: { type: "object", properties: {} } }],
   runCfoTool: mocks.runTool, userScopedClient: mocks.client,
 }));
 
