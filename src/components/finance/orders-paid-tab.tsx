@@ -50,6 +50,7 @@ export function OrdersPaidTab() {
           {box("كاشير صافي · Kashier net", S?.kashier?.net_received, `${S?.kashier?.orders ?? 0} orders · paid ${egp(Number(S?.kashier?.paid_by_customers ?? 0))} − fees ${egp(Number(S?.kashier?.fees_incl_vat ?? 0))} − transfers ${egp(Number(S?.kashier?.transfer_fees ?? 0))}`)}
           {box("طرق تانية · Other", S?.other?.amount, `${S?.other?.orders ?? 0} orders`)}
           {box("كاشير متوقع ومش متأكد · Kashier expected, no deposit recorded", S?.kashier?.expected_unconfirmed?.net, `${S?.kashier?.expected_unconfirmed?.orders ?? 0} orders · not counted above`)}
+          {box("متحصّل تاريخي بتأكيدك (من غير تاريخ) · Owner-confirmed historical, undated", S?.historical_owner_confirmed_undated?.amount, `${S?.historical_owner_confirmed_undated?.orders ?? 0} orders · delivered before 5 Dec 2026 · not in period totals`)}
           {box("كاشير متبلّغ ناقص · Reported missing", S?.kashier?.reported_missing?.net, `${S?.kashier?.reported_missing?.orders ?? 0} orders · not counted above`)}
         </CardContent>
       </Card>
@@ -62,7 +63,7 @@ export function OrdersPaidTab() {
                 <TableRow key={`${r.basis}-${r.order_id}`}>
                   <TableCell>{r.collected_date}</TableCell><TableCell>{r.order_number}</TableCell><TableCell>{r.order_date}</TableCell>
                   <TableCell><Badge variant="outline">{r.channel === "kashier" ? "Kashier" : r.channel === "cod" ? "COD" : "Other"}</Badge></TableCell>
-                  <TableCell>{({ collected: "متحصّل", owner_confirmed: "متحصّل (تأكيدك)", bank_confirmed: "متحصّل (بنك)", expected_unconfirmed: "متوقع", reported_missing: "ناقص" } as Record<string, string>)[r.collection_status] ?? r.collection_status}</TableCell>
+                  <TableCell>{({ collected: "متحصّل", owner_confirmed: "متحصّل (تأكيدك)", owner_confirmed_historical: "متحصّل تاريخي", bank_confirmed: "متحصّل (بنك)", expected_unconfirmed: "متوقع", reported_missing: "ناقص" } as Record<string, string>)[r.collection_status] ?? r.collection_status}</TableCell>
                   <TableCell>{egp(Number(r.gross))}</TableCell><TableCell>{Number(r.fees) ? egp(Number(r.fees)) : "—"}</TableCell>
                   <TableCell className="font-medium">{egp(Number(r.net))}</TableCell>
                 </TableRow>

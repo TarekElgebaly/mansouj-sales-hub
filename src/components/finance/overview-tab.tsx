@@ -139,10 +139,11 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
 
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">التحصيل حسب طريقة الدفع · Collections by method</CardTitle></CardHeader>
-        <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <Kpi ar="كاش عند الاستلام" en="COD (archived)" value={C?.cod?.amount} note={C ? `${C.cod.orders} orders` : undefined} badge={{ text: "متحصّل", tone: "ok" }} onClick={() => onNavigate("cash", "paid")} />
           <Kpi ar="كاشير صافي" en="Kashier net" value={C?.kashier?.net_received} note={C ? `تأكيدك ${egp(C.kashier.owner_confirmed_net)} · بنك ${egp(C.kashier.bank_confirmed_net)}` : undefined} badge={{ text: "متحصّل", tone: "ok" }} onClick={() => onNavigate("cash", "paid")} />
           <Kpi ar="كاشير متوقع ومش متأكد" en="Kashier expected, unconfirmed" value={C?.kashier?.expected_unconfirmed?.net} note={C ? `${C.kashier.expected_unconfirmed.orders} orders · مش محسوب` : undefined} badge={{ text: "متوقع", tone: "info" }} onClick={() => onNavigate("cash", "cash")} />
+          <Kpi ar="متحصّل تاريخي (من غير تاريخ)" en="Owner-confirmed historical (undated)" value={C?.historical_owner_confirmed_undated?.amount} note={C ? `${C.historical_owner_confirmed_undated.orders} orders · برّه إجمالي الفترة` : undefined} badge={{ text: "تأكيدك", tone: "ok" }} onClick={() => onNavigate("cash", "paid")} />
           <Kpi ar="طرق تانية" en="Other" value={C?.other?.amount} note={C ? `${C.other.orders} orders` : undefined} onClick={() => onNavigate("cash", "paid")} />
         </CardContent>
       </Card>
