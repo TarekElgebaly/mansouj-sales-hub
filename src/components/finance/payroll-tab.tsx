@@ -39,7 +39,7 @@ type Employee = {
   monthly_salary: number;
   active: boolean;
   sort_order: number | null;
-  pay_basis: "fixed" | "pct_prev_month_net_sales";
+  pay_basis: "fixed" | "pct_prev_month_net_sales" | "pct_prev_month_delivered_sales";
   pay_rate: number | null;
 };
 type PayLine = {
@@ -347,6 +347,9 @@ function EmployeeDialog({
               onChange={(e) => setBasis(e.target.value as Employee["pay_basis"])}
             >
               <option value="fixed">مبلغ ثابت شهري</option>
+              <option value="pct_prev_month_delivered_sales">
+                نسبة من مبيعات الشهر السابق المستلمة فعلًا (بدون مرتجعات)
+              </option>
               <option value="pct_prev_month_net_sales">نسبة من صافي مبيعات الشهر السابق</option>
             </select>
           </div>
