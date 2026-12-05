@@ -47,6 +47,7 @@ import { Route as ApiOrdersApplyPendingIntakeRouteImport } from './routes/api/or
 import { Route as ApiInventoryRefreshFromOrderEventRouteImport } from './routes/api/inventory/refresh-from-order-event'
 import { Route as ApiFinanceUnlockRouteImport } from './routes/api/finance/unlock'
 import { Route as ApiAuthEnsureSignupProfileRouteImport } from './routes/api/auth/ensure-signup-profile'
+import { Route as ApiWorkflowsWorkflowIdStepsRouteImport } from './routes/api/workflows/$workflowId/steps'
 import { Route as ApiPublicInventoryFlushRefreshQueueRouteImport } from './routes/api/public/inventory/flush-refresh-queue'
 import { Route as ApiPublicShopifyWebhooksOrdersUpdatedRouteImport } from './routes/api/public/shopify/webhooks/orders-updated'
 import { Route as ApiPublicShopifyWebhooksOrdersCreateRouteImport } from './routes/api/public/shopify/webhooks/orders-create'
@@ -262,6 +263,12 @@ const ApiAuthEnsureSignupProfileRoute =
     path: '/api/auth/ensure-signup-profile',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiWorkflowsWorkflowIdStepsRoute =
+  ApiWorkflowsWorkflowIdStepsRouteImport.update({
+    id: '/api/workflows/$workflowId/steps',
+    path: '/api/workflows/$workflowId/steps',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicInventoryFlushRefreshQueueRoute =
   ApiPublicInventoryFlushRefreshQueueRouteImport.update({
     id: '/api/public/inventory/flush-refresh-queue',
@@ -338,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/api/shopify/sync-status': typeof ApiShopifySyncStatusRoute
   '/api/shopify/test-connection': typeof ApiShopifyTestConnectionRoute
   '/api/public/inventory/flush-refresh-queue': typeof ApiPublicInventoryFlushRefreshQueueRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
   '/api/public/shopify/webhooks/fulfillments-create': typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
   '/api/public/shopify/webhooks/fulfillments-update': typeof ApiPublicShopifyWebhooksFulfillmentsUpdateRoute
   '/api/public/shopify/webhooks/orders-cancelled': typeof ApiPublicShopifyWebhooksOrdersCancelledRoute
@@ -383,6 +391,7 @@ export interface FileRoutesByTo {
   '/api/shopify/sync-status': typeof ApiShopifySyncStatusRoute
   '/api/shopify/test-connection': typeof ApiShopifyTestConnectionRoute
   '/api/public/inventory/flush-refresh-queue': typeof ApiPublicInventoryFlushRefreshQueueRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
   '/api/public/shopify/webhooks/fulfillments-create': typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
   '/api/public/shopify/webhooks/fulfillments-update': typeof ApiPublicShopifyWebhooksFulfillmentsUpdateRoute
   '/api/public/shopify/webhooks/orders-cancelled': typeof ApiPublicShopifyWebhooksOrdersCancelledRoute
@@ -430,6 +439,7 @@ export interface FileRoutesById {
   '/api/shopify/sync-status': typeof ApiShopifySyncStatusRoute
   '/api/shopify/test-connection': typeof ApiShopifyTestConnectionRoute
   '/api/public/inventory/flush-refresh-queue': typeof ApiPublicInventoryFlushRefreshQueueRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
   '/api/public/shopify/webhooks/fulfillments-create': typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
   '/api/public/shopify/webhooks/fulfillments-update': typeof ApiPublicShopifyWebhooksFulfillmentsUpdateRoute
   '/api/public/shopify/webhooks/orders-cancelled': typeof ApiPublicShopifyWebhooksOrdersCancelledRoute
@@ -477,6 +487,7 @@ export interface FileRouteTypes {
     | '/api/shopify/sync-status'
     | '/api/shopify/test-connection'
     | '/api/public/inventory/flush-refresh-queue'
+    | '/api/workflows/$workflowId/steps'
     | '/api/public/shopify/webhooks/fulfillments-create'
     | '/api/public/shopify/webhooks/fulfillments-update'
     | '/api/public/shopify/webhooks/orders-cancelled'
@@ -522,6 +533,7 @@ export interface FileRouteTypes {
     | '/api/shopify/sync-status'
     | '/api/shopify/test-connection'
     | '/api/public/inventory/flush-refresh-queue'
+    | '/api/workflows/$workflowId/steps'
     | '/api/public/shopify/webhooks/fulfillments-create'
     | '/api/public/shopify/webhooks/fulfillments-update'
     | '/api/public/shopify/webhooks/orders-cancelled'
@@ -568,6 +580,7 @@ export interface FileRouteTypes {
     | '/api/shopify/sync-status'
     | '/api/shopify/test-connection'
     | '/api/public/inventory/flush-refresh-queue'
+    | '/api/workflows/$workflowId/steps'
     | '/api/public/shopify/webhooks/fulfillments-create'
     | '/api/public/shopify/webhooks/fulfillments-update'
     | '/api/public/shopify/webhooks/orders-cancelled'
@@ -606,6 +619,7 @@ export interface RootRouteChildren {
   ApiShopifySyncStatusRoute: typeof ApiShopifySyncStatusRoute
   ApiShopifyTestConnectionRoute: typeof ApiShopifyTestConnectionRoute
   ApiPublicInventoryFlushRefreshQueueRoute: typeof ApiPublicInventoryFlushRefreshQueueRoute
+  ApiWorkflowsWorkflowIdStepsRoute: typeof ApiWorkflowsWorkflowIdStepsRoute
   ApiPublicShopifyWebhooksFulfillmentsCreateRoute: typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
   ApiPublicShopifyWebhooksFulfillmentsUpdateRoute: typeof ApiPublicShopifyWebhooksFulfillmentsUpdateRoute
   ApiPublicShopifyWebhooksOrdersCancelledRoute: typeof ApiPublicShopifyWebhooksOrdersCancelledRoute
@@ -881,6 +895,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthEnsureSignupProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/workflows/$workflowId/steps': {
+      id: '/api/workflows/$workflowId/steps'
+      path: '/api/workflows/$workflowId/steps'
+      fullPath: '/api/workflows/$workflowId/steps'
+      preLoaderRoute: typeof ApiWorkflowsWorkflowIdStepsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/inventory/flush-refresh-queue': {
       id: '/api/public/inventory/flush-refresh-queue'
       path: '/api/public/inventory/flush-refresh-queue'
@@ -992,6 +1013,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShopifyTestConnectionRoute: ApiShopifyTestConnectionRoute,
   ApiPublicInventoryFlushRefreshQueueRoute:
     ApiPublicInventoryFlushRefreshQueueRoute,
+  ApiWorkflowsWorkflowIdStepsRoute: ApiWorkflowsWorkflowIdStepsRoute,
   ApiPublicShopifyWebhooksFulfillmentsCreateRoute:
     ApiPublicShopifyWebhooksFulfillmentsCreateRoute,
   ApiPublicShopifyWebhooksFulfillmentsUpdateRoute:
