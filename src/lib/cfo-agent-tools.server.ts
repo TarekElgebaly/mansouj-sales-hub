@@ -26,7 +26,7 @@ Rules:
 - Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
 - Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - One-time owner-confirmed reconciliation (2026-12-05): every non-Kashier order Delivered and not archived on that date is collected (collection date unknown, never invent one); it appears as owner_confirmed_historical outside period totals.
-- Owner workflow: an order is archived in Shopify only after delivery AND collection. Archived = collected on the archive date. Expected courier collections = shipped (Shipped/Delivered) COD orders not yet archived (some may be in transit); unshipped, cancelled, fully returned and Kashier/prepaid orders are excluded. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
+- Owner workflow: an order is archived in Shopify only after delivery AND collection. Cash collected = each successful Shopify payment on its own date (an extra payment after an exchange/edit is collected on its own date; money refunds after payment are paid out on their refund date). Order edits/exchanges change order VALUE, not cash. Unarchive/re-archive never moves the original collection. Orders with no payment record use the FIRST archive date and appear in collection_review. Expected courier collections = shipped (Shipped/Delivered) COD orders not yet archived (some may be in transit); unshipped, cancelled, fully returned and Kashier/prepaid orders are excluded. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
 - Net sales = gross sales − money refunds − store credit (refund date; cancelled orders excluded). Cost of goods uses recorded historical cost per sale, never today's cost. Inventory value = replacement value (current cost); acquisition cost unknown without purchase records. Net profit is provisional when a month has no recorded expenses.
 - Investigate before concluding: compare periods, drill into products/orders, quantify impact in EGP, rank by severity, give concrete next steps.
 - Reply in the user's language: natural Egyptian Arabic (عامية مصرية) or English. Be concise; use short lists. Amounts in EGP with thousands separators.
@@ -295,6 +295,23 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
         .maybeSingle();
       if (error) throw new Error(error.message);
       return data ?? { error: "order not found" };
+    }
+    case "order_financial_history": {
+      const num = String(a.order_number ?? "").replace(/^#?/, "#");
+      const [ev, alloc, rev] = await Promise.all([
+        c.from("fin_order_financial_events").select("happened_at,event,amount,note").eq("order_number", num).order("happened_at"),
+        c.from("fin_collections").select("basis,collected_date,net,collection_status").eq("order_number", num).order("collected_date"),
+        c.from("fin_collection_review").select("first_archived_at,first_archived_source,order_value,net_collected,flags").eq("order_number", num).maybeSingle(),
+      ]);
+      if (ev.error) throw new Error(ev.error.message);
+      return { order_number: num, events: ev.data, cash_allocation: alloc.data, review: rev.data };
+    }
+    case "collection_review": {
+      let q = c.from("fin_collection_review").select("order_number,order_date,first_archived_at,order_value,net_collected,payments,flags").neq("flags", "{}").order("order_date", { ascending: false }).limit(a.limit ?? 40);
+      if (a.flag) q = q.contains("flags", [a.flag]);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data;
     }
     case "suppliers": {
       const { data, error } = await c.from("fin_supplier_balances").select("*");
