@@ -20,6 +20,7 @@ Rules:
 - Get every figure from tools. Never compute business figures from memory and never invent missing data; if data is missing say so and say what record is needed.
 - You are read-only: you cannot change anything. Recommend actions; the owner performs them.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
+- Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
 - Owner policy: an order archived in Shopify was delivered AND paid (collected); it is not a receivable. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
 - Net sales = gross sales − money refunds − store credit (refund date; cancelled orders excluded). Cost of goods uses recorded historical cost per sale, never today's cost. Inventory value = replacement value (current cost); acquisition cost unknown without purchase records. Net profit is provisional when a month has no recorded expenses.
 - Investigate before concluding: compare periods, drill into products/orders, quantify impact in EGP, rank by severity, give concrete next steps.
@@ -34,6 +35,7 @@ export const CFO_TOOLS = [
   { name: "product_performance", description: "Per SKU: units, revenue, recorded COGS, gross profit, margin, contribution, list vs average price (discount %), on hand, current unit cost, replacement stock value, units last 90d, days of cover, turnover, suggested reorder, cost quality. Optional text filter on product/SKU/category/size/color.", parameters: { type: "object", properties: { from: dateP, to: dateP, filter: { type: "string" }, limit: { type: "number" } }, required: ["from", "to"] } },
   { name: "cash_position", description: "Verified cash per account (only accounts with an opening balance), receivables by channel (not verified as collected), payables, monthly commitments, unmatched transactions.", parameters: { type: "object", properties: {} } },
   { name: "receivables", description: "Orders with money expected but no matched cash record. Includes whether Shopify archived the order (owner's 'Orders Paid' marker, not verified cash).", parameters: { type: "object", properties: { channel: { type: "string", enum: ["cod", "kashier", "other"] }, limit: { type: "number" } } } },
+  { name: "kashier_payouts", description: "Kashier payout schedule: per payout date (2 business days after order, Fri/Sat/holidays skipped) the orders, amount paid, fee 2.2% + 14% VAT, 5 EGP transfer fee, expected transfer, recorded amount received, difference and status (upcoming/not_recorded/matched/difference).", parameters: { type: "object", properties: { from: dateP, to: dateP } } },
   { name: "cash_flow_monthly", description: "Recorded cash in/out per month.", parameters: { type: "object", properties: { months: { type: "number" } } } },
   { name: "alerts", description: "Current financial alerts with severity, count, EGP impact and details.", parameters: { type: "object", properties: {} } },
   { name: "audit_findings", description: "Deterministic audit findings with the records behind them; optional check_code filter (e.g. missing_product_cost, negative_contribution, refund_not_in_order_total, cost_above_price).", parameters: { type: "object", properties: { check_code: { type: "string" }, limit: { type: "number" } } } },
@@ -85,6 +87,11 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       }
       const grand = Object.values(totals).reduce((x, t) => x + t.amount, 0);
       return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "not archived in Shopify (archive = delivered and paid) and no recorded cash matched", oldest_sample: rows.filter((r: any) => !r.shopify_archived).slice(0, a.limit ?? 15) };
+    }
+    case "kashier_payouts": {
+      const { data, error } = await c.from("fin_kashier_settlements").select("*").gte("payout_date", a.from).lte("payout_date", a.to).order("payout_date");
+      if (error) throw new Error(error.message);
+      return cap(data ?? [], 60);
     }
     case "cash_flow_monthly": return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
     case "alerts": return rpc(c, "fin_alerts");
