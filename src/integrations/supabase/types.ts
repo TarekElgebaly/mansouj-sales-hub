@@ -301,6 +301,56 @@ export type Database = {
           },
         ]
       }
+      fin_historical_collected: {
+        Row: {
+          amount_at_confirmation: number | null
+          confirmed_on: string
+          note: string
+          order_id: string
+          order_number: string | null
+          order_status_at_confirmation: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_at_confirmation?: number | null
+          confirmed_on?: string
+          note?: string
+          order_id: string
+          order_number?: string | null
+          order_status_at_confirmation?: string | null
+        }
+        Update: {
+          amount_at_confirmation?: number | null
+          confirmed_on?: string
+          note?: string
+          order_id?: string
+          order_number?: string | null
+          order_status_at_confirmation?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_historical_collected_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_historical_collected_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_historical_collected_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_holidays: {
         Row: {
           created_at: string
