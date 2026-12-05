@@ -213,3 +213,19 @@ describe("sync-orders route — Phase 02A final checks", () => {
     expect(db.rows("orders").map((o) => o.order_number)).toContain("#6402");
   }, 20_000);
 });
+
+describe("sync-orders route — secret kept in the database", () => {
+  it("accepts the Vault secret checked by the database, rejects anything else", async () => {
+    const saved = process.env.ORDER_SYNC_CRON_SECRET;
+    delete process.env.ORDER_SYNC_CRON_SECRET;
+    db.vaultSecret = "vault-generated-secret";
+    try {
+      expect((await POST({ request: cronRequest("vault-generated-secret") })).status).toBe(200);
+      expect((await POST({ request: cronRequest("wrong") })).status).toBe(401);
+      db.rpcAvailable = false; // before the migration: no check function, so no scheduled access
+      expect((await POST({ request: cronRequest("vault-generated-secret") })).status).toBe(401);
+    } finally {
+      process.env.ORDER_SYNC_CRON_SECRET = saved;
+    }
+  });
+});

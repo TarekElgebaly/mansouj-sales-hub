@@ -183,8 +183,43 @@ SELECT
   (SELECT count(*) FROM public.order_items WHERE line_status = 'unmatched') AS unmatched_lines;
 
 -- 7. Scheduled reconciliation every 15 minutes (fallback to webhooks).
---    Scheduled only when the shared secret exists in Supabase Vault under
---    'order_sync_cron_secret' (create it separately; never commit it).
+--    The shared secret is generated here, inside the database, and stored in
+--    Supabase Vault as 'order_sync_cron_secret'. Nobody types or sees it: the
+--    job reads it from Vault, and the app checks it with the function below.
+
+CREATE OR REPLACE FUNCTION public.verify_order_sync_secret(p_secret text)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $fn$
+DECLARE
+  expected text;
+BEGIN
+  BEGIN
+    SELECT decrypted_secret INTO expected FROM vault.decrypted_secrets
+    WHERE name = 'order_sync_cron_secret' LIMIT 1;
+  EXCEPTION WHEN OTHERS THEN
+    RETURN false;
+  END;
+  RETURN expected IS NOT NULL AND p_secret IS NOT NULL AND length(p_secret) = length(expected)
+    AND p_secret = expected;
+END
+$fn$;
+REVOKE ALL ON FUNCTION public.verify_order_sync_secret(text) FROM PUBLIC;
+DO $$ BEGIN
+  REVOKE ALL ON FUNCTION public.verify_order_sync_secret(text) FROM anon, authenticated;
+  GRANT EXECUTE ON FUNCTION public.verify_order_sync_secret(text) TO service_role;
+EXCEPTION WHEN undefined_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name = 'order_sync_cron_secret') THEN
+    PERFORM vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'order_sync_cron_secret',
+      'Phase 02A: shared secret for the scheduled Shopify order reconciliation job');
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'Vault not available: order_sync_cron_secret not created (%).', SQLERRM;
+END $$;
+
 DO $$
 DECLARE
   has_secret boolean := false;

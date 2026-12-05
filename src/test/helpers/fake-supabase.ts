@@ -20,6 +20,7 @@ export class FakeDb {
   failNext: { table: string; op: string; message?: string } | null = null;
   leases = new Map<string, { holder: string; expires: number }>();
   rpcAvailable = true;
+  vaultSecret: string | null = null;
 
   async rpc(name: string, args: Record<string, any>) {
     if (!this.rpcAvailable) {
@@ -37,6 +38,9 @@ export class FakeDb {
       if (cur && cur.holder === args.p_holder) this.leases.delete(args.p_key);
       return { data: null, error: null };
     }
+    if (name === "verify_order_sync_secret") {
+      return { data: this.vaultSecret != null && args.p_secret === this.vaultSecret, error: null };
+    }
     return { data: null, error: { message: `unknown rpc ${name}` } };
   }
 
@@ -48,6 +52,7 @@ export class FakeDb {
     this.failNext = null;
     this.leases.clear();
     this.rpcAvailable = true;
+    this.vaultSecret = null;
   }
 
   rows(table: string): Row[] {
