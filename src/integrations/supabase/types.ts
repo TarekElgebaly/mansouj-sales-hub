@@ -172,6 +172,175 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_accounts: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          kind: string
+          name: string
+          opening_balance: number | null
+          opening_date: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind: string
+          name: string
+          opening_balance?: number | null
+          opening_date?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string
+          opening_balance?: number | null
+          opening_date?: string | null
+        }
+        Relationships: []
+      }
+      fin_cash_transactions: {
+        Row: {
+          account_id: string
+          amount: number
+          category: string
+          counterparty: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          external_ref: string | null
+          id: string
+          import_batch: string | null
+          order_id: string | null
+          purchase_id: string | null
+          source: string
+          status: string
+          txn_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          category?: string
+          counterparty?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          external_ref?: string | null
+          id?: string
+          import_batch?: string | null
+          order_id?: string | null
+          purchase_id?: string | null
+          source?: string
+          status?: string
+          txn_date: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          category?: string
+          counterparty?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          external_ref?: string | null
+          id?: string
+          import_batch?: string | null
+          order_id?: string | null
+          purchase_id?: string | null
+          source?: string
+          status?: string
+          txn_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_cash_transactions_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "fin_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_receivables"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_payables"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_purchases: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          description: string | null
+          due_date: string | null
+          id: string
+          purchase_date: string
+          reference: string | null
+          status: string
+          supplier: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          purchase_date: string
+          reference?: string | null
+          status?: string
+          supplier: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          purchase_date?: string
+          reference?: string | null
+          status?: string
+          supplier?: string
+        }
+        Relationships: []
+      }
       inventory: {
         Row: {
           available_quantity: number | null
@@ -424,6 +593,13 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_receivables"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -482,6 +658,13 @@ export type Database = {
             columns: ["matched_order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
+            columns: ["matched_order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_receivables"
             referencedColumns: ["order_id"]
           },
           {
@@ -594,6 +777,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_receivables"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -628,6 +818,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_receivables"
             referencedColumns: ["order_id"]
           },
           {
@@ -704,6 +901,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_receivables"
             referencedColumns: ["order_id"]
           },
           {
@@ -1444,6 +1648,19 @@ export type Database = {
       }
     }
     Views: {
+      fin_ledger: {
+        Row: {
+          amount: number | null
+          basis: string | null
+          category: string | null
+          entry_date: string | null
+          is_estimate: boolean | null
+          order_id: string | null
+          ref: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_order_facts: {
         Row: {
           cogs: number | null
@@ -1476,6 +1693,33 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      fin_payables: {
+        Row: {
+          amount: number | null
+          due_date: string | null
+          outstanding: number | null
+          paid: number | null
+          purchase_date: string | null
+          purchase_id: string | null
+          supplier: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_receivables: {
+        Row: {
+          channel: string | null
+          expected: number | null
+          order_date: string | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          outstanding: number | null
+          received: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       order_sync_health: {
         Row: {
           checkpoint: string | null
@@ -1500,6 +1744,18 @@ export type Database = {
         Args: { p_holder: string; p_key: string; p_seconds: number }
         Returns: boolean
       }
+      fin_alerts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          code: string
+          count: number
+          details: Json
+          impact: number
+          severity: string
+          title_ar: string
+          title_en: string
+        }[]
+      }
       fin_audit_findings: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1511,7 +1767,19 @@ export type Database = {
           severity: string
         }[]
       }
+      fin_cash_flow_monthly: {
+        Args: { p_months?: number }
+        Returns: {
+          inflow: number
+          month: string
+          net: number
+          outflow: number
+          transactions: number
+        }[]
+      }
+      fin_cash_position: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_data_quality: { Args: Record<PropertyKey, never>; Returns: Json }
+      fin_forecast: { Args: { p_months?: number }; Returns: Json }
       fin_inventory_valuation: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -1519,6 +1787,47 @@ export type Database = {
       fin_period_summary: {
         Args: { p_from: string; p_to: string }
         Returns: Json
+      }
+      fin_product_performance: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          avg_price: number
+          category: string
+          cogs: number
+          color: string
+          contribution: number
+          cost_quality: string
+          days_of_cover: number
+          discount_pct: number
+          gross_margin: number
+          gross_profit: number
+          list_price: number
+          on_hand: number
+          product: string
+          revenue: number
+          size: string
+          sku: string
+          stock_value_replacement: number
+          suggested_reorder: number
+          turnover_annual: number
+          unit_cost_now: number
+          units: number
+          units_90d: number
+        }[]
+      }
+      fin_recon_suggestions: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          channel: string
+          order_date: string
+          order_id: string
+          order_number: string
+          outstanding: number
+          score: number
+          transaction_id: string
+          txn_date: string
+        }[]
       }
       has_role: {
         Args: {

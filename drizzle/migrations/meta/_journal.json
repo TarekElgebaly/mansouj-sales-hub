@@ -29,6 +29,13 @@
       "when": 1796463623409,
       "tag": "0003_phase02b_financial_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796468450076,
+      "tag": "0004_phase03_cfo",
+      "breakpoints": true
     }
   ]
 }
