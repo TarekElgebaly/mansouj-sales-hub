@@ -36,6 +36,7 @@ export const CFO_TOOLS = [
   { name: "cash_position", description: "Verified cash per account (only accounts with an opening balance), receivables by channel (not verified as collected), payables, monthly commitments, unmatched transactions.", parameters: { type: "object", properties: {} } },
   { name: "receivables", description: "Orders with money expected but no matched cash record. Includes whether Shopify archived the order (owner's 'Orders Paid' marker, not verified cash).", parameters: { type: "object", properties: { channel: { type: "string", enum: ["cod", "kashier", "other"] }, limit: { type: "number" } } } },
   { name: "kashier_payouts", description: "Kashier payout schedule: per payout date (2 business days after order, Fri/Sat/holidays skipped) the orders, amount paid, fee 2.2% + 14% VAT, 5 EGP transfer fee, expected transfer, recorded amount received, difference and status (upcoming/not_recorded/matched/difference).", parameters: { type: "object", properties: { from: dateP, to: dateP } } },
+  { name: "collections", description: "Money collected in a period (Orders Paid): COD/other by Shopify archive date, Kashier by payout date net of 2.2%+VAT fees and 5 EGP per transfer day.", parameters: { type: "object", properties: { from: dateP, to: dateP }, required: ["from", "to"] } },
   { name: "cash_flow_monthly", description: "Recorded cash in/out per month.", parameters: { type: "object", properties: { months: { type: "number" } } } },
   { name: "alerts", description: "Current financial alerts with severity, count, EGP impact and details.", parameters: { type: "object", properties: {} } },
   { name: "audit_findings", description: "Deterministic audit findings with the records behind them; optional check_code filter (e.g. missing_product_cost, negative_contribution, refund_not_in_order_total, cost_above_price).", parameters: { type: "object", properties: { check_code: { type: "string" }, limit: { type: "number" } } } },
@@ -93,6 +94,7 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       if (error) throw new Error(error.message);
       return cap(data ?? [], 60);
     }
+    case "collections": return rpc(c, "fin_collections_summary", { p_from: a.from, p_to: a.to });
     case "cash_flow_monthly": return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
     case "alerts": return rpc(c, "fin_alerts");
     case "audit_findings": {

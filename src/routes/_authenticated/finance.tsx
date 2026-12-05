@@ -14,6 +14,7 @@ import { PayrollTab } from "@/components/finance/payroll-tab";
 import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
 import { AuditTab } from "@/components/finance/audit-tab";
 import { CashTab } from "@/components/finance/cash-tab";
+import { OrdersPaidTab } from "@/components/finance/orders-paid-tab";
 import { InsightsTab } from "@/components/finance/insights-tab";
 import { PeriodProvider, PeriodFilter } from "@/components/finance/period-filter";
 import { supabase } from "@/integrations/supabase/client";
@@ -66,6 +67,7 @@ function FinancePage() {
         <div className="mb-4"><PeriodFilter /></div>
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
+            <TabsTrigger value="paid">Orders Paid · المحصّل</TabsTrigger>
             <TabsTrigger value="orders">Orders Profit</TabsTrigger>
             <TabsTrigger value="expenses">Expenses</TabsTrigger>
             <TabsTrigger value="payroll">Payroll</TabsTrigger>
@@ -79,6 +81,7 @@ function FinancePage() {
           <TabsContent value="payroll" className="mt-4"><PayrollTab /></TabsContent>
           <TabsContent value="pl" className="mt-4"><ProfitLossTab /></TabsContent>
           <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
+          <TabsContent value="paid" className="mt-4"><OrdersPaidTab /></TabsContent>
           <TabsContent value="cash" className="mt-4"><CashTab /></TabsContent>
           <TabsContent value="insights" className="mt-4"><InsightsTab /></TabsContent>
         </Tabs>
