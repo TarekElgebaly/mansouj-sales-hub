@@ -1,12 +1,12 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
-import { runScheduledIncrementalSync } from "./run-incremental-sync";
+import { runPayrollSnapshot, runScheduledIncrementalSync } from "./run-incremental-sync";
 
 export const shopifyOrderSync = createWorkflow({
   id: "shopify-order-sync",
   version: "v1",
   description: "Pulls recently changed Shopify orders into the app every 30 minutes.",
 }).handler(async (ctx) => {
-  return await ctx.step("sync-recent-orders", () => runScheduledIncrementalSync(), {
+  const sync = await ctx.step("sync-recent-orders", () => runScheduledIncrementalSync(), {
     timeout: 300000,
     meta: {
       title: "Sync recent Shopify orders",
@@ -18,4 +18,12 @@ export const shopifyOrderSync = createWorkflow({
 - Marks the run as failed when Shopify or the sync returns an error; the next run 30 minutes later picks up from the same checkpoint.`,
     },
   });
+  await ctx.step("payroll-snapshot", () => runPayrollSnapshot(), {
+    timeout: 60000,
+    meta: {
+      title: "Lock sales-based salaries",
+      description: `Refreshes this month's sales-based salaries (Karim: 3.5% of last month's delivered sales) until day 10 (Cairo), then locks them from day 11. One database call; never fails the order sync.`,
+    },
+  });
+  return sync;
 });

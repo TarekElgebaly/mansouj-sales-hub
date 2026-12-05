@@ -39,3 +39,19 @@ export async function runScheduledIncrementalSync(): Promise<ScheduledSyncResult
     failed: num("failed"),
   };
 }
+
+/** Refresh / lock sales-based salaries (see migration 20261205270000). Never throws. */
+export async function runPayrollSnapshot(): Promise<{
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabaseAdmin as any).rpc("fin_payroll_snapshot");
+    return error ? { ok: false, error: error.message } : { ok: true, result: data };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
