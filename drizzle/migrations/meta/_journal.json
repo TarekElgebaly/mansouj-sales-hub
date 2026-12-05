@@ -15,6 +15,13 @@
       "when": 1796243652599,
       "tag": "0001_inventory_sku_unique_active_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796451690729,
+      "tag": "0002_phase02a_data_integrity",
+      "breakpoints": true
     }
   ]
 }

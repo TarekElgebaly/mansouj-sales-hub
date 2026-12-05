@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_secrets: {
+        Row: {
+          created_at: string
+          name: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          name: string
+          value: string
+        }
+        Update: {
+          created_at?: string
+          name?: string
+          value?: string
+        }
+        Relationships: []
+      }
       areas: {
         Row: {
           active: boolean
@@ -462,12 +481,26 @@ export type Database = {
       }
       order_items: {
         Row: {
+          barcode: string | null
+          cogs_quantity: number | null
           color: string | null
+          cost_set_at: string | null
+          cost_source: string | null
           created_at: string
           id: string
+          image_url: string | null
+          line_status: string
           order_id: string
+          original_quantity: number | null
           product_name: string
+          product_type: string | null
           quantity: number
+          refunded_quantity: number
+          shopify_admin_graphql_api_id: string | null
+          shopify_line_item_id: string | null
+          shopify_order_id: string | null
+          shopify_product_id: string | null
+          shopify_variant_id: string | null
           size: string | null
           sku: string
           total_cost: number | null
@@ -478,12 +511,26 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          barcode?: string | null
+          cogs_quantity?: number | null
           color?: string | null
+          cost_set_at?: string | null
+          cost_source?: string | null
           created_at?: string
           id?: string
+          image_url?: string | null
+          line_status?: string
           order_id: string
+          original_quantity?: number | null
           product_name: string
+          product_type?: string | null
           quantity?: number
+          refunded_quantity?: number
+          shopify_admin_graphql_api_id?: string | null
+          shopify_line_item_id?: string | null
+          shopify_order_id?: string | null
+          shopify_product_id?: string | null
+          shopify_variant_id?: string | null
           size?: string | null
           sku: string
           total_cost?: never
@@ -493,12 +540,26 @@ export type Database = {
           variant?: string | null
         }
         Update: {
+          barcode?: string | null
+          cogs_quantity?: number | null
           color?: string | null
+          cost_set_at?: string | null
+          cost_source?: string | null
           created_at?: string
           id?: string
+          image_url?: string | null
+          line_status?: string
           order_id?: string
+          original_quantity?: number | null
           product_name?: string
+          product_type?: string | null
           quantity?: number
+          refunded_quantity?: number
+          shopify_admin_graphql_api_id?: string | null
+          shopify_line_item_id?: string | null
+          shopify_order_id?: string | null
+          shopify_product_id?: string | null
+          shopify_variant_id?: string | null
           size?: string | null
           sku?: string
           total_cost?: never
@@ -550,6 +611,75 @@ export type Database = {
           },
         ]
       }
+      order_refunds: {
+        Row: {
+          amount_pending_or_failed: number
+          amount_refunded: number
+          created_at: string
+          gateways: string[]
+          id: string
+          line_items: NonNullable<Json>
+          note: string | null
+          order_id: string
+          refund_created_at: string | null
+          refund_processed_at: string | null
+          refunded_quantity: number
+          restocked_quantity: number
+          shopify_order_id: string
+          shopify_refund_id: string
+          synced_at: string
+          transaction_ids: string[]
+          transactions: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          amount_pending_or_failed?: number
+          amount_refunded?: number
+          created_at?: string
+          gateways?: string[]
+          id?: string
+          line_items?: NonNullable<Json>
+          note?: string | null
+          order_id: string
+          refund_created_at?: string | null
+          refund_processed_at?: string | null
+          refunded_quantity?: number
+          restocked_quantity?: number
+          shopify_order_id: string
+          shopify_refund_id: string
+          synced_at?: string
+          transaction_ids?: string[]
+          transactions?: NonNullable<Json>
+        }
+        Update: {
+          amount_pending_or_failed?: number
+          amount_refunded?: number
+          created_at?: string
+          gateways?: string[]
+          id?: string
+          line_items?: NonNullable<Json>
+          note?: string | null
+          order_id?: string
+          refund_created_at?: string | null
+          refund_processed_at?: string | null
+          refunded_quantity?: number
+          restocked_quantity?: number
+          shopify_order_id?: string
+          shopify_refund_id?: string
+          synced_at?: string
+          transaction_ids?: string[]
+          transactions?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           area: string | null
@@ -571,10 +701,12 @@ export type Database = {
           order_date: string
           order_number: string
           order_status: string
+          original_total_price: number | null
           packaging_cost: number
           payment_gateway: string | null
           phone: string
           profit: number | null
+          refund_status: string
           rto: boolean
           second_phone: string | null
           shipping_company: string | null
@@ -583,7 +715,9 @@ export type Database = {
           shopify_archived_at: string | null
           shopify_created_at: string | null
           shopify_order_id: string | null
+          shopify_updated_at: string | null
           tags: string[] | null
+          total_refunded: number
           total_selling_price: number
           updated_at: string
           uploaded_to_shipping: boolean
@@ -609,10 +743,12 @@ export type Database = {
           order_date?: string
           order_number: string
           order_status?: string
+          original_total_price?: number | null
           packaging_cost?: number
           payment_gateway?: string | null
           phone: string
           profit?: never
+          refund_status?: string
           rto?: boolean
           second_phone?: string | null
           shipping_company?: string | null
@@ -621,7 +757,9 @@ export type Database = {
           shopify_archived_at?: string | null
           shopify_created_at?: string | null
           shopify_order_id?: string | null
+          shopify_updated_at?: string | null
           tags?: string[] | null
+          total_refunded?: number
           total_selling_price?: number
           updated_at?: string
           uploaded_to_shipping?: boolean
@@ -646,10 +784,12 @@ export type Database = {
           order_date?: string
           order_number?: string
           order_status?: string
+          original_total_price?: number | null
           packaging_cost?: number
           payment_gateway?: string | null
           phone?: string
           profit?: never
+          refund_status?: string
           rto?: boolean
           second_phone?: string | null
           shipping_company?: string | null
@@ -658,7 +798,9 @@ export type Database = {
           shopify_archived_at?: string | null
           shopify_created_at?: string | null
           shopify_order_id?: string | null
+          shopify_updated_at?: string | null
           tags?: string[] | null
+          total_refunded?: number
           total_selling_price?: number
           updated_at?: string
           uploaded_to_shipping?: boolean
@@ -861,6 +1003,37 @@ export type Database = {
         }
         Relationships: []
       }
+      shopify_order_sync_failures: {
+        Row: {
+          attempts: number
+          first_failed_at: string
+          last_error: string | null
+          last_failed_at: string
+          order_number: string | null
+          resolved_at: string | null
+          shopify_order_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          first_failed_at?: string
+          last_error?: string | null
+          last_failed_at?: string
+          order_number?: string | null
+          resolved_at?: string | null
+          shopify_order_id: string
+        }
+        Update: {
+          attempts?: number
+          first_failed_at?: string
+          last_error?: string | null
+          last_failed_at?: string
+          order_number?: string | null
+          resolved_at?: string | null
+          shopify_order_id?: string
+        }
+        Relationships: []
+      }
       shopify_products: {
         Row: {
           created_at: string
@@ -1014,8 +1187,11 @@ export type Database = {
           last_connection_test_status: string | null
           last_error: string | null
           last_orders_imported: number | null
+          last_orders_sync_cursor: string | null
           last_orders_updated: number | null
+          last_successful_orders_sync_at: string | null
           last_sync_at: string | null
+          last_sync_mode: string | null
           last_sync_status: string | null
           last_test_at: string | null
           last_test_message: string | null
@@ -1040,8 +1216,11 @@ export type Database = {
           last_connection_test_status?: string | null
           last_error?: string | null
           last_orders_imported?: number | null
+          last_orders_sync_cursor?: string | null
           last_orders_updated?: number | null
+          last_successful_orders_sync_at?: string | null
           last_sync_at?: string | null
+          last_sync_mode?: string | null
           last_sync_status?: string | null
           last_test_at?: string | null
           last_test_message?: string | null
@@ -1065,8 +1244,11 @@ export type Database = {
           last_connection_test_status?: string | null
           last_error?: string | null
           last_orders_imported?: number | null
+          last_orders_sync_cursor?: string | null
           last_orders_updated?: number | null
+          last_successful_orders_sync_at?: string | null
           last_sync_at?: string | null
+          last_sync_mode?: string | null
           last_sync_status?: string | null
           last_test_at?: string | null
           last_test_message?: string | null
@@ -1184,6 +1366,25 @@ export type Database = {
         }
         Relationships: []
       }
+      sync_leases: {
+        Row: {
+          expires_at: string
+          holder: string
+          lease_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          holder: string
+          lease_key: string
+        }
+        Update: {
+          expires_at?: string
+          holder?: string
+          lease_key?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -1208,13 +1409,30 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      order_sync_health: {
+        Row: {
+          checkpoint: string | null
+          last_clean_run_at: string | null
+          last_run_at: string | null
+          newest_order_at: string | null
+          open_failures: number | null
+          parked_failures: number | null
+          sync_running_until: string | null
+          unmatched_lines: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       can_finance: { Args: { _uid: string }; Returns: boolean }
       can_ops: { Args: { _uid: string }; Returns: boolean }
       can_shipping: { Args: { _uid: string }; Returns: boolean }
       can_write: { Args: { _uid: string }; Returns: boolean }
+      claim_sync_lease: {
+        Args: { p_holder: string; p_key: string; p_seconds: number }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1222,6 +1440,11 @@ export type Database = {
         }
         Returns: boolean
       }
+      release_sync_lease: {
+        Args: { p_holder: string; p_key: string }
+        Returns: undefined
+      }
+      verify_order_sync_secret: { Args: { p_secret: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "operations" | "finance" | "shipping" | "viewer"
