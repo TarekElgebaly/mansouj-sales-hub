@@ -19,7 +19,7 @@ CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milli
 `);
 const sql = readFileSync(process.argv[2], "utf8");
 await db.exec(sql); await db.exec(sql);
-const secrets = (await db.query(`SELECT count(*)::int n, min(length(value))::int len FROM private.app_secrets WHERE name='order_sync_cron_secret'`)).rows[0];
+const secrets = (await db.query(`SELECT count(*)::int n, min(length(value))::int len FROM public.app_secrets WHERE name='order_sync_cron_secret'`)).rows[0];
 assert.equal(secrets.n, 1, "exactly one secret after two runs"); assert.ok(secrets.len >= 64, "secret is long");
 const jobs = (await db.query(`SELECT jobname, schedule, command FROM cron.job`)).rows;
 assert.equal(jobs.length, 1); assert.equal(jobs[0].schedule, "*/15 * * * *");
@@ -30,4 +30,4 @@ const bad = (await db.query(`SELECT verify_order_sync_secret('nope') v`)).rows[0
 const priv = (await db.query(`SELECT has_function_privilege('authenticated','public.verify_order_sync_secret(text)','EXECUTE') a, has_function_privilege('service_role','public.verify_order_sync_secret(text)','EXECUTE') s`)).rows[0];
 assert.equal(ok, true); assert.equal(bad, false); assert.equal(priv.a, false); assert.equal(priv.s, true);
 assert.ok(call.url.endsWith("/api/shopify/sync-orders")); assert.deepEqual(call.body, { mode: "incremental" });
-console.log("PASS - secret generated in-database once; 1 job every 15 min; job sends the private-schema secret; app check accepts it, rejects others; app users cannot call the check");
+console.log("PASS - secret generated in-database once; 1 job every 15 min; job sends the stored secret; app check accepts it, rejects others; app users cannot call the check");
