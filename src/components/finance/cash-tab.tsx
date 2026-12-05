@@ -1,64 +1,80 @@
-// Phase 03: cash position, receivables/payables, monthly cash flow, recording
-// cash movements, bank statement import and reconciliation. Finance users only (RLS).
+// Cash · الكاش: money on hand, what's coming in/going out, recorded movements.
+// Kashier · كاشير: payout schedule and holidays. Reconcile · المطابقة: bank import + matching.
+// Finance users only (RLS). Forms open in dialogs to keep the screens calm.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { egp } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   getCashFlow,
   getCashPosition,
   getReconSuggestions,
   parseStatementCsv,
 } from "@/lib/cfo-data";
+import { Chip, Empty, Note, Section, Stat } from "./fin-ui";
 
 const db = supabase as any;
-const CATS = [
-  "customer_collection",
-  "courier_settlement",
-  "kashier_settlement",
-  "supplier_payment",
-  "expense",
-  "salary",
-  "refund_payout",
-  "owner",
-  "transfer",
-  "other",
-];
+const today = () => new Date().toISOString().slice(0, 10);
+const sel = "h-9 w-full rounded-md border bg-background px-2 text-sm";
+const CATS: Record<string, string> = {
+  customer_collection: "تحصيل من عميل",
+  courier_settlement: "تسوية شركة شحن",
+  kashier_settlement: "تحويل كاشير",
+  supplier_payment: "دفعة مورد",
+  expense: "مصروف",
+  salary: "مرتب",
+  refund_payout: "مرتجع لعميل",
+  owner: "صاحب الشغل",
+  transfer: "تحويل بين حسابات",
+  other: "أخرى",
+};
+const KINDS: Record<string, string> = {
+  bank: "بنك",
+  cash: "كاش",
+  kashier: "كاشير",
+  courier: "شركة شحن",
+  other: "أخرى",
+};
 
-function Fig({ label, value, note }: { label: string; value: any; note?: string }) {
-  return (
-    <div className="rounded-md border p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-lg font-semibold">{value == null ? "—" : egp(Number(value))}</div>
-      {note ? <div className="text-[11px] text-muted-foreground mt-1">{note}</div> : null}
-    </div>
-  );
+async function run(p: PromiseLike<{ error: any }>, ok?: string) {
+  const { error } = await p;
+  if (error) {
+    toast.error(error.message);
+    return false;
+  }
+  if (ok) toast.success(ok);
+  return true;
 }
 
-export function CashTab() {
+function useCash() {
   const qc = useQueryClient();
-  const refresh = () => qc.invalidateQueries({ queryKey: ["cfo-cash"] });
+  return () => qc.invalidateQueries({ queryKey: ["cfo-cash"] });
+}
+
+// ---------------------------------------------------------------- Cash
+export function CashTab() {
+  const refresh = useCash();
   const pos = useQuery({ queryKey: ["cfo-cash", "pos"], queryFn: () => getCashPosition(supabase) });
   const flow = useQuery({
     queryKey: ["cfo-cash", "flow"],
-    queryFn: () => getCashFlow(supabase, 12),
+    queryFn: () => getCashFlow(supabase, 6),
   });
   const coll = useQuery({
     queryKey: ["cfo-cash", "coll"],
-    queryFn: async () => (await db.rpc("fin_collections_monthly", { p_months: 12 })).data ?? [],
+    queryFn: async () => (await db.rpc("fin_collections_monthly", { p_months: 6 })).data ?? [],
   });
   const accounts = useQuery({
     queryKey: ["cfo-cash", "acc"],
@@ -71,14 +87,445 @@ export function CashTab() {
         await db
           .from("fin_cash_transactions")
           .select("*, fin_accounts(name), orders(order_number)")
+          .neq("status", "ignored")
           .order("txn_date", { ascending: false })
-          .limit(200)
+          .limit(60)
       ).data ?? [],
   });
-  const sugg = useQuery({
-    queryKey: ["cfo-cash", "sugg"],
-    queryFn: () => getReconSuggestions(supabase),
+  const [dlg, setDlg] = useState<null | "movement" | "account">(null);
+  const P = pos.data as any;
+  const accs = (P?.accounts ?? []) as any[];
+  const months = (coll.data ?? []).slice().reverse();
+
+  return (
+    <div className="space-y-8">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat
+          big
+          label="الكاش المتاح · Cash on hand"
+          value={P?.verified_cash}
+          tone="good"
+          hint={
+            P?.accounts_without_opening_balance
+              ? `${P.accounts_without_opening_balance} حساب من غير رصيد افتتاحي`
+              : `${accs.length} حساب`
+          }
+        />
+        <Stat
+          label="متوقع من شركات الشحن"
+          value={P?.receivables?.cod_with_couriers}
+          hint={P ? `${P.receivables.cod_orders} أوردر اتشحن` : undefined}
+        />
+        <Stat label="كاشير جاي" value={P?.receivables?.kashier_pending} hint="بعد الرسوم" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat
+          label="مستحق للموردين خلال 30 يوم"
+          value={P?.payables?.due_30_days}
+          tone="warn"
+          hint={P ? `الإجمالي ${egp(Number(P.payables.total))}` : undefined}
+        />
+        <Stat label="مرتبات الشهر" value={P?.monthly_commitments?.payroll} />
+        <Stat
+          label="متوسط المصروفات الشهرية"
+          value={P?.monthly_commitments?.avg_recorded_expenses}
+        />
+        <Stat
+          label="حركات محتاجة مطابقة"
+          value={P?.unmatched_transactions}
+          money={false}
+          tone={P?.unmatched_transactions ? "warn" : "muted"}
+        />
+      </div>
+
+      <Section
+        title="الحسابات · Accounts"
+        action={
+          <Button size="sm" variant="outline" onClick={() => setDlg("account")}>
+            + حساب
+          </Button>
+        }
+      >
+        {!accs.length ? (
+          <Empty>مفيش حسابات. ضيف حساب بنك أو كاش برصيده الافتتاحي.</Empty>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {accs.map((a: any) => (
+              <div key={a.name} className="rounded-xl border p-4">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{a.name}</span>
+                  <span>{KINDS[a.kind] ?? a.kind}</span>
+                </div>
+                <div className="mt-1 text-xl font-semibold tabular-nums">
+                  {egp(Number(a.balance ?? 0))}
+                </div>
+                {!a.verified ? (
+                  <div className="mt-1 text-xs text-amber-600">رصيد افتتاحي ناقص</div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="آخر الحركات · Movements"
+        subtitle="الفلوس اللي دخلت أو خرجت من الحسابات"
+        action={
+          <Button size="sm" onClick={() => setDlg("movement")}>
+            + حركة
+          </Button>
+        }
+      >
+        {!(txns.data ?? []).length ? (
+          <Empty>مفيش حركات متسجلة</Empty>
+        ) : (
+          <div className="divide-y rounded-xl border">
+            {(txns.data ?? []).slice(0, 15).map((t: any) => (
+              <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="truncate text-sm">
+                    {t.counterparty || t.description || CATS[t.category] || t.category}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {t.txn_date} · {CATS[t.category] ?? t.category} · {t.fin_accounts?.name}
+                    {t.orders?.order_number ? ` · ${t.orders.order_number}` : ""}
+                    {t.status === "unmatched" ? " · محتاجة مطابقة" : ""}
+                  </div>
+                </div>
+                <div
+                  className={cn(
+                    "shrink-0 text-sm font-semibold tabular-nums",
+                    Number(t.amount) < 0 ? "text-destructive" : "text-emerald-600",
+                  )}
+                >
+                  {Number(t.amount) > 0 ? "+" : ""}
+                  {egp(Number(t.amount))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="التدفق الشهري · Monthly"
+        subtitle="المحصّل من الأوردرات مقابل الحركات المتسجلة في الحسابات"
+      >
+        <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2 text-start font-normal">الشهر</th>
+                <th className="px-4 py-2 text-end font-normal">المحصّل</th>
+                <th className="px-4 py-2 text-end font-normal">دخل الحسابات</th>
+                <th className="px-4 py-2 text-end font-normal">خرج من الحسابات</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {months.map((r: any) => {
+                const f = (flow.data ?? []).find((x: any) => x.month === r.month) as any;
+                return (
+                  <tr key={r.month}>
+                    <td className="px-4 py-2">{r.month}</td>
+                    <td className="px-4 py-2 text-end font-medium tabular-nums">
+                      {egp(Number(r.collected))}
+                      {Number(r.kashier_unconfirmed) ? (
+                        <div className="text-[11px] font-normal text-amber-600">
+                          + كاشير متوقع {egp(Number(r.kashier_unconfirmed))}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2 text-end tabular-nums">
+                      {f ? egp(Number(f.inflow)) : "—"}
+                    </td>
+                    <td className="px-4 py-2 text-end tabular-nums">
+                      {f ? egp(Number(f.outflow)) : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <Note>
+        <p>
+          • الكاش المتاح = الرصيد الافتتاحي لكل حساب + الحركات المتسجلة عليه بعد تاريخه. الأوردرات
+          المحصّلة مش بتدخل الحساب لوحدها.
+        </p>
+        <p>• متوقع من شركات الشحن = أوردرات كاش عند الاستلام اتشحنت ولسه متأرشفتش.</p>
+        <p>• فواتير الموردين والشيكات من تبويب «الموردين».</p>
+      </Note>
+
+      <MovementDialog
+        open={dlg === "movement"}
+        onClose={() => setDlg(null)}
+        accounts={accounts.data ?? []}
+        onSaved={refresh}
+      />
+      <AccountDialog open={dlg === "account"} onClose={() => setDlg(null)} onSaved={refresh} />
+    </div>
+  );
+}
+
+function MovementDialog({
+  open,
+  onClose,
+  accounts,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  accounts: any[];
+  onSaved: () => void;
+}) {
+  const blank = {
+    account_id: "",
+    txn_date: today(),
+    dir: "out",
+    amount: "",
+    category: "expense",
+    description: "",
+    order_number: "",
+  };
+  const [f, setF] = useState(blank);
+  const save = async () => {
+    let order_id = null;
+    if (f.order_number) {
+      const n = f.order_number.startsWith("#") ? f.order_number : `#${f.order_number}`;
+      const { data } = await db.from("orders").select("id").eq("order_number", n).maybeSingle();
+      if (!data) return toast.error("الأوردر مش موجود");
+      order_id = data.id;
+    }
+    const amt = Math.abs(Number(f.amount)) * (f.dir === "out" ? -1 : 1);
+    if (
+      await run(
+        db.from("fin_cash_transactions").insert({
+          account_id: f.account_id,
+          txn_date: f.txn_date,
+          amount: amt,
+          category: f.category,
+          description: f.description || null,
+          order_id,
+          status: order_id ? "matched" : "unmatched",
+        }),
+        "اتسجلت",
+      )
+    ) {
+      setF(blank);
+      onSaved();
+      onClose();
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>حركة جديدة</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            {(["in", "out"] as const).map((d) => (
+              <button
+                key={d}
+                onClick={() => setF({ ...f, dir: d })}
+                className={cn(
+                  "rounded-lg border py-2 text-sm",
+                  f.dir === d &&
+                    (d === "in"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950"
+                      : "border-destructive bg-destructive/10 text-destructive"),
+                )}
+              >
+                {d === "in" ? "دخل ↓" : "خرج ↑"}
+              </button>
+            ))}
+          </div>
+          <div>
+            <Label>الحساب</Label>
+            <select
+              className={sel}
+              value={f.account_id}
+              onChange={(e) => setF({ ...f, account_id: e.target.value })}
+            >
+              <option value="">اختار…</option>
+              {accounts.map((a: any) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>المبلغ</Label>
+              <Input
+                inputMode="decimal"
+                value={f.amount}
+                onChange={(e) => setF({ ...f, amount: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>التاريخ</Label>
+              <Input
+                type="date"
+                value={f.txn_date}
+                onChange={(e) => setF({ ...f, txn_date: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <Label>النوع</Label>
+            <select
+              className={sel}
+              value={f.category}
+              onChange={(e) => setF({ ...f, category: e.target.value })}
+            >
+              {Object.entries(CATS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>وصف</Label>
+            <Input
+              value={f.description}
+              onChange={(e) => setF({ ...f, description: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>رقم أوردر (اختياري)</Label>
+            <Input
+              value={f.order_number}
+              onChange={(e) => setF({ ...f, order_number: e.target.value })}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button disabled={!f.account_id || !f.amount} onClick={save}>
+            حفظ
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AccountDialog({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [f, setF] = useState({
+    name: "",
+    kind: "bank",
+    opening_balance: "",
+    opening_date: today(),
   });
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>حساب جديد</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>الاسم</Label>
+            <Input
+              placeholder="CIB, Bosta, الخزنة…"
+              value={f.name}
+              onChange={(e) => setF({ ...f, name: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>النوع</Label>
+            <select
+              className={sel}
+              value={f.kind}
+              onChange={(e) => setF({ ...f, kind: e.target.value })}
+            >
+              {Object.entries(KINDS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>الرصيد الافتتاحي</Label>
+              <Input
+                inputMode="decimal"
+                value={f.opening_balance}
+                onChange={(e) => setF({ ...f, opening_balance: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>بتاريخ</Label>
+              <Input
+                type="date"
+                value={f.opening_date}
+                onChange={(e) => setF({ ...f, opening_date: e.target.value })}
+              />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button
+            disabled={!f.name}
+            onClick={async () => {
+              if (
+                await run(
+                  db.from("fin_accounts").insert({
+                    name: f.name,
+                    kind: f.kind,
+                    opening_balance: f.opening_balance === "" ? null : Number(f.opening_balance),
+                    opening_date: f.opening_date || null,
+                  }),
+                  "اتضاف",
+                )
+              ) {
+                onSaved();
+                onClose();
+              }
+            }}
+          >
+            حفظ
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Kashier
+const KSTATUS: Record<string, { t: string; tone: "default" | "warn" | "bad" | "good" }> = {
+  upcoming: { t: "جاي", tone: "default" },
+  not_recorded: { t: "مش متسجل", tone: "warn" },
+  matched: { t: "مطابق", tone: "good" },
+  difference: { t: "فيه فرق", tone: "bad" },
+  owner_confirmed: { t: "بتأكيدك", tone: "good" },
+  reported_missing: { t: "ناقص", tone: "bad" },
+};
+
+export function KashierTab() {
+  const refresh = useCash();
+  const [hol, setHol] = useState({ date: "", name: "" });
   const kashier = useQuery({
     queryKey: ["cfo-cash", "kashier"],
     queryFn: async () =>
@@ -94,536 +541,321 @@ export function CashTab() {
   const holidays = useQuery({
     queryKey: ["cfo-cash", "hol"],
     queryFn: async () =>
-      (
-        await db
-          .from("fin_holidays")
-          .select("*")
-          .gte("holiday_date", new Date().toISOString().slice(0, 10))
-          .order("holiday_date")
-      ).data ?? [],
+      (await db.from("fin_holidays").select("*").gte("holiday_date", today()).order("holiday_date"))
+        .data ?? [],
   });
-  const [hol, setHol] = useState({ date: "", name: "" });
-  const payables = useQuery({
-    queryKey: ["cfo-cash", "pay"],
-    queryFn: async () => (await db.from("fin_payables").select("*").order("due_date")).data ?? [],
-  });
-
-  const [acc, setAcc] = useState({ name: "", kind: "bank", opening_balance: "", opening_date: "" });
-  const [tx, setTx] = useState({
-    account_id: "",
-    txn_date: "",
-    amount: "",
-    category: "customer_collection",
-    description: "",
-    order_number: "",
-  });
-  const [msg, setMsg] = useState("");
-  const P = pos.data as any;
-
-  const run = async (fn: () => Promise<{ error: any } | any>) => {
-    setMsg("");
-    const res = await fn();
-    if (res?.error) setMsg(res.error.message);
-    else refresh();
-  };
-
-  const addTx = () =>
-    run(async () => {
-      let order_id = null;
-      if (tx.order_number) {
-        const { data } = await db
-          .from("orders")
-          .select("id")
-          .eq(
-            "order_number",
-            tx.order_number.startsWith("#") ? tx.order_number : `#${tx.order_number}`,
-          )
-          .maybeSingle();
-        if (!data) return { error: { message: "Order not found" } };
-        order_id = data.id;
-      }
-      return db.from("fin_cash_transactions").insert({
-        account_id: tx.account_id,
-        txn_date: tx.txn_date,
-        amount: Number(tx.amount),
-        category: tx.category,
-        description: tx.description || null,
-        order_id,
-        status: order_id ? "matched" : "unmatched",
-      });
-    });
-
-  const importCsv = async (file: File, accountId: string) => {
-    const rows = parseStatementCsv(await file.text());
-    if (!rows.length) return setMsg("No rows with date and amount found.");
-    const batch = `${file.name}-${new Date().toISOString()}`;
-    await run(() =>
-      db.from("fin_cash_transactions").upsert(
-        rows.map((r) => ({
-          ...r,
-          account_id: accountId,
-          source: "bank_import",
-          import_batch: batch,
-          category: r.amount > 0 ? "other" : "other",
-        })),
-        { onConflict: "account_id,external_ref", ignoreDuplicates: true },
-      ),
-    );
-    setMsg(`Imported ${rows.length} rows (duplicates by reference skipped).`);
-  };
-
-  const match = (txId: string, orderId: string) =>
-    run(() =>
-      db
-        .from("fin_cash_transactions")
-        .update({ order_id: orderId, status: "matched", category: "customer_collection" })
-        .eq("id", txId),
-    );
-  const ignore = (txId: string) =>
-    run(() => db.from("fin_cash_transactions").update({ status: "ignored" }).eq("id", txId));
-  const unmatched = (txns.data ?? []).filter((t: any) => t.status === "unmatched");
+  const rows = kashier.data ?? [];
+  const upcoming = rows
+    .filter((k: any) => k.payout_date > today())
+    .reduce((s: number, k: any) => s + Number(k.expected_transfer), 0);
+  const late = rows.filter((k: any) =>
+    ["not_recorded", "difference", "reported_missing"].includes(k.status),
+  );
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Cash position · السيولة</CardTitle>
-          <CardDescription>
-            Only recorded money counts as cash. Archived in Shopify = delivered and collected. ·
-            المؤرشف = اتسلم واتحصّل.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Fig
-            label="Verified cash · كاش مؤكد"
-            value={P?.verified_cash}
-            note={
-              P?.accounts_without_opening_balance
-                ? `${P.accounts_without_opening_balance} account(s) without opening balance`
-                : undefined
-            }
-          />
-          <Fig
-            label="Expected courier collections · متوقع من شركات الشحن"
-            value={P?.receivables?.cod_with_couriers}
-            note={`${P?.receivables?.cod_orders ?? 0} shipped COD orders, not archived (some in transit)`}
-          />
-          <Fig
-            label="Kashier pending · كاشير"
-            value={P?.receivables?.kashier_pending}
-            note="net of estimated fees"
-          />
-          <Fig
-            label="Payables · مستحق للموردين"
-            value={P?.payables?.total}
-            note={`due in 30 days: ${egp(Number(P?.payables?.due_30_days ?? 0))}`}
-          />
-          <Fig
-            label="Avg monthly expenses · مصروفات شهرية"
-            value={P?.monthly_commitments?.avg_recorded_expenses}
-          />
-          <Fig label="Payroll · مرتبات" value={P?.monthly_commitments?.payroll} />
-          <Fig label="Other receivables · مستحقات أخرى" value={P?.receivables?.other} />
-          <div className="rounded-md border p-3">
-            <div className="text-xs text-muted-foreground">Unmatched transactions · غير مطابقة</div>
-            <div className="text-lg font-semibold">{P?.unmatched_transactions ?? "—"}</div>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-8">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Stat label="تحويلات جاية · Upcoming" value={upcoming} hint="خلال 10 أيام" />
+        <Stat
+          label="محتاجة متابعة"
+          value={late.length}
+          money={false}
+          tone={late.length ? "warn" : "muted"}
+          hint="مش متسجلة أو فيها فرق"
+        />
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Kashier payouts · تحويلات كاشير</CardTitle>
-          <CardDescription>
-            2 business days after the order (Fri/Sat and holidays skipped). Fee 2.2% + 14% VAT per
-            order; 5 EGP per daily transfer. Record the actual transfer in a Kashier account (or
-            category kashier_settlement) to compare. Refunds deducted by Kashier show as a
-            difference.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {[
-                    "Payout date",
-                    "Orders",
-                    "Paid by customers",
-                    "Fee + VAT",
-                    "Transfer fee",
-                    "Expected",
-                    "Received",
-                    "Difference",
-                    "",
-                  ].map((h) => (
-                    <TableHead key={h}>{h}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(kashier.data ?? []).map((k: any) => (
-                  <TableRow key={k.payout_date}>
-                    <TableCell>{k.payout_date}</TableCell>
-                    <TableCell>{k.orders}</TableCell>
-                    <TableCell>{egp(Number(k.gross))}</TableCell>
-                    <TableCell>{egp(Number(k.fees) + Number(k.fee_vat))}</TableCell>
-                    <TableCell>{egp(Number(k.transfer_fee))}</TableCell>
-                    <TableCell className="font-medium">
+      <Section title="تحويلات كاشير · Payouts" subtitle="آخر 30 يوم وال10 أيام الجاية">
+        {!rows.length ? (
+          <Empty>مفيش تحويلات في الفترة دي</Empty>
+        ) : (
+          <div className="divide-y rounded-xl border">
+            {rows.map((k: any) => {
+              const st = KSTATUS[k.status] ?? { t: k.status, tone: "default" as const };
+              const past = k.payout_date <= today();
+              return (
+                <div
+                  key={k.payout_date}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      {k.payout_date} <Chip tone={st.tone}>{st.t}</Chip>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {k.orders} أوردر · دفعوا {egp(Number(k.gross))} · رسوم{" "}
+                      {egp(Number(k.fees) + Number(k.fee_vat) + Number(k.transfer_fee))}
+                      {k.received != null ? ` · وصل ${egp(Number(k.received))}` : ""}
+                      {k.difference != null && Number(k.difference) !== 0
+                        ? ` · فرق ${egp(Number(k.difference))}`
+                        : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="text-sm font-semibold tabular-nums">
                       {egp(Number(k.expected_transfer))}
-                    </TableCell>
-                    <TableCell>{k.received == null ? "—" : egp(Number(k.received))}</TableCell>
-                    <TableCell>{k.difference == null ? "—" : egp(Number(k.difference))}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          k.status === "matched"
-                            ? "secondary"
-                            : k.status === "difference"
-                              ? "destructive"
-                              : "outline"
-                        }
-                      >
-                        {(
-                          {
-                            upcoming: "جاي",
-                            not_recorded: "مش متسجل",
-                            matched: "مطابق",
-                            difference: "فرق",
-                            owner_confirmed: "متحصّل (تأكيدك)",
-                            reported_missing: "ناقص",
-                          } as Record<string, string>
-                        )[k.status as string] ?? k.status}
-                      </Badge>
-                      {k.status !== "reported_missing" &&
-                      k.payout_date <= new Date().toISOString().slice(0, 10) ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            run(() =>
+                    </div>
+                    {past && k.status !== "reported_missing" && k.status !== "matched" ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          if (
+                            await run(
                               db.from("fin_kashier_issues").upsert({
                                 payout_date: k.payout_date,
                                 note: "reported missing/delayed",
                                 resolved: false,
                               }),
                             )
-                          }
-                        >
-                          بلّغ ناقص
-                        </Button>
-                      ) : null}
-                      {k.status === "reported_missing" ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            run(() =>
+                          )
+                            refresh();
+                        }}
+                      >
+                        بلّغ ناقص
+                      </Button>
+                    ) : null}
+                    {k.status === "reported_missing" ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          if (
+                            await run(
                               db
                                 .from("fin_kashier_issues")
                                 .update({ resolved: true })
                                 .eq("payout_date", k.payout_date),
                             )
-                          }
-                        >
-                          اتحلّت
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                          )
+                            refresh();
+                        }}
+                      >
+                        اتحلّت
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="flex flex-wrap gap-2 items-center text-sm">
-            <span>Official holidays (no transfers) · أجازات رسمية:</span>
-            {(holidays.data ?? []).map((h: any) => (
-              <Badge key={h.holiday_date} variant="outline">
-                {h.holiday_date}
-                {h.name ? ` · ${h.name}` : ""}
-              </Badge>
-            ))}
-            <Input
-              type="date"
-              className="w-40"
-              value={hol.date}
-              onChange={(e) => setHol({ ...hol, date: e.target.value })}
-            />
-            <Input
-              className="w-40"
-              placeholder="Name"
-              value={hol.name}
-              onChange={(e) => setHol({ ...hol, name: e.target.value })}
-            />
-            <Button
-              size="sm"
-              disabled={!hol.date}
-              onClick={() =>
-                run(() =>
+        )}
+      </Section>
+
+      <Section title="الأجازات الرسمية · Holidays" subtitle="كاشير مش بيحوّل فيها">
+        <div className="flex flex-wrap items-center gap-2">
+          {(holidays.data ?? []).map((h: any) => (
+            <Chip key={h.holiday_date}>
+              {h.holiday_date}
+              {h.name ? ` · ${h.name}` : ""}
+            </Chip>
+          ))}
+          {!(holidays.data ?? []).length ? (
+            <span className="text-xs text-muted-foreground">مفيش أجازات متسجلة</span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            type="date"
+            className="w-40"
+            value={hol.date}
+            onChange={(e) => setHol({ ...hol, date: e.target.value })}
+          />
+          <Input
+            className="w-40"
+            placeholder="اسم الأجازة"
+            value={hol.name}
+            onChange={(e) => setHol({ ...hol, name: e.target.value })}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!hol.date}
+            onClick={async () => {
+              if (
+                await run(
                   db
                     .from("fin_holidays")
                     .upsert({ holiday_date: hol.date, name: hol.name || null }),
+                  "اتضافت",
                 )
+              ) {
+                setHol({ date: "", name: "" });
+                refresh();
               }
-            >
-              Add holiday
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+            }}
+          >
+            + أجازة
+          </Button>
+        </div>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Monthly cash flow · التدفق النقدي</CardTitle>
-          <CardDescription>
-            Collected = archive (COD/other) + Kashier payouts (owner-confirmed up to 5 Dec 2026,
-            bank-confirmed after). Recorded = bank/cash movements you entered.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Month</TableHead>
-                <TableHead>Collected · المحصّل</TableHead>
-                <TableHead>Kashier expected, unconfirmed</TableHead>
-                <TableHead>Recorded in</TableHead>
-                <TableHead>Recorded out</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(coll.data ?? []).map((r: any) => {
-                const f = (flow.data ?? []).find((x: any) => x.month === r.month) as any;
-                return (
-                  <TableRow key={r.month}>
-                    <TableCell>{r.month}</TableCell>
-                    <TableCell>{egp(Number(r.collected))}</TableCell>
-                    <TableCell>
-                      {Number(r.kashier_unconfirmed) ? egp(Number(r.kashier_unconfirmed)) : "—"}
-                    </TableCell>
-                    <TableCell>{f ? egp(Number(f.inflow)) : "—"}</TableCell>
-                    <TableCell>{f ? egp(Number(f.outflow)) : "—"}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <Note>
+        <p>• التحويل بعد يومين شغل من الأوردر (الجمعة والسبت والأجازات مش بتتحسب).</p>
+        <p>• الرسوم 2.2٪ من المبلغ + 14٪ ضريبة على الرسوم، و5 ج مرة واحدة على تحويل اليوم.</p>
+        <p>• سجّل التحويل الفعلي في حساب كاشير (أو كحركة «تحويل كاشير») عشان يتقارن بالمتوقع.</p>
+      </Note>
+    </div>
+  );
+}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Record · تسجيل</CardTitle>
-          <CardDescription>{msg}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
-            <Input
-              placeholder="Account name (e.g. CIB, Bosta)"
-              value={acc.name}
-              onChange={(e) => setAcc({ ...acc, name: e.target.value })}
-            />
-            <select
-              className="h-9 rounded-md border px-2 text-sm"
-              value={acc.kind}
-              onChange={(e) => setAcc({ ...acc, kind: e.target.value })}
-            >
-              {["bank", "cash", "kashier", "courier", "other"].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <Input
-              type="number"
-              placeholder="Opening balance"
-              value={acc.opening_balance}
-              onChange={(e) => setAcc({ ...acc, opening_balance: e.target.value })}
-            />
-            <Input
-              type="date"
-              value={acc.opening_date}
-              onChange={(e) => setAcc({ ...acc, opening_date: e.target.value })}
-            />
-            <Button
-              disabled={!acc.name}
-              onClick={() =>
-                run(() =>
-                  db.from("fin_accounts").insert({
-                    name: acc.name,
-                    kind: acc.kind,
-                    opening_balance:
-                      acc.opening_balance === "" ? null : Number(acc.opening_balance),
-                    opening_date: acc.opening_date || null,
-                  }),
-                )
-              }
-            >
-              Add account
-            </Button>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-7 gap-2 items-end">
-            <select
-              className="h-9 rounded-md border px-2 text-sm"
-              value={tx.account_id}
-              onChange={(e) => setTx({ ...tx, account_id: e.target.value })}
-            >
-              <option value="">Account…</option>
-              {(accounts.data ?? []).map((a: any) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <Input
-              type="date"
-              value={tx.txn_date}
-              onChange={(e) => setTx({ ...tx, txn_date: e.target.value })}
-            />
-            <Input
-              type="number"
-              placeholder="+in / -out"
-              value={tx.amount}
-              onChange={(e) => setTx({ ...tx, amount: e.target.value })}
-            />
-            <select
-              className="h-9 rounded-md border px-2 text-sm"
-              value={tx.category}
-              onChange={(e) => setTx({ ...tx, category: e.target.value })}
-            >
-              {CATS.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-            <Input
-              placeholder="Order # (optional)"
-              value={tx.order_number}
-              onChange={(e) => setTx({ ...tx, order_number: e.target.value })}
-            />
-            <Input
-              placeholder="Description"
-              value={tx.description}
-              onChange={(e) => setTx({ ...tx, description: e.target.value })}
-            />
-            <Button disabled={!tx.account_id || !tx.txn_date || !tx.amount} onClick={addTx}>
-              Add movement
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            فواتير الموردين والدفعات والشيكات من تبويب «الموردين · Suppliers».
-          </p>
-          <div className="flex flex-wrap gap-2 items-center text-sm">
-            <span>Import bank statement CSV · استيراد كشف حساب:</span>
-            <select id="imp-acc" className="h-9 rounded-md border px-2 text-sm">
-              {(accounts.data ?? []).map((a: any) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="file"
-              accept=".csv"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                const a = (document.getElementById("imp-acc") as HTMLSelectElement)?.value;
-                if (f && a) void importCsv(f, a);
-              }}
-            />
-          </div>
-        </CardContent>
-      </Card>
+// ---------------------------------------------------------------- Reconcile
+export function ReconcileTab() {
+  const refresh = useCash();
+  const [acc, setAcc] = useState("");
+  const accounts = useQuery({
+    queryKey: ["cfo-cash", "acc"],
+    queryFn: async () => (await db.from("fin_accounts").select("*").order("name")).data ?? [],
+  });
+  const txns = useQuery({
+    queryKey: ["cfo-cash", "unmatched"],
+    queryFn: async () =>
+      (
+        await db
+          .from("fin_cash_transactions")
+          .select("*, fin_accounts(name)")
+          .eq("status", "unmatched")
+          .order("txn_date", { ascending: false })
+          .limit(200)
+      ).data ?? [],
+  });
+  const sugg = useQuery({
+    queryKey: ["cfo-cash", "sugg"],
+    queryFn: () => getReconSuggestions(supabase),
+  });
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Reconciliation · المطابقة</CardTitle>
-          <CardDescription>
-            Suggested matches by amount / order number. Nothing is matched automatically.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Suggestions</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {unmatched.map((t: any) => (
-                <TableRow key={t.id}>
-                  <TableCell>{t.txn_date}</TableCell>
-                  <TableCell>{egp(Number(t.amount))}</TableCell>
-                  <TableCell className="max-w-[220px] truncate">{t.description}</TableCell>
-                  <TableCell className="space-x-1">
-                    {(sugg.data ?? [])
-                      .filter((s: any) => s.transaction_id === t.id)
-                      .slice(0, 3)
-                      .map((s: any) => (
-                        <Button
-                          key={s.order_id}
-                          size="sm"
-                          variant="outline"
-                          onClick={() => match(t.id, s.order_id)}
-                        >
-                          {s.order_number} · {egp(Number(s.outstanding))}
-                        </Button>
-                      ))}
-                  </TableCell>
-                  <TableCell>
-                    <Button size="sm" variant="ghost" onClick={() => ignore(t.id)}>
-                      Ignore
+  const importCsv = async (file: File) => {
+    if (!acc) return toast.error("اختار الحساب الأول");
+    const rows = parseStatementCsv(await file.text());
+    if (!rows.length) return toast.error("مفيش صفوف فيها تاريخ ومبلغ");
+    const batch = `${file.name}-${new Date().toISOString()}`;
+    if (
+      await run(
+        db.from("fin_cash_transactions").upsert(
+          rows.map((r) => ({
+            ...r,
+            account_id: acc,
+            source: "bank_import",
+            import_batch: batch,
+            category: "other",
+          })),
+          { onConflict: "account_id,external_ref", ignoreDuplicates: true },
+        ),
+        `اتسحب ${rows.length} صف (المكرر اتجاهل)`,
+      )
+    )
+      refresh();
+  };
+  const list = txns.data ?? [];
+
+  return (
+    <div className="space-y-8">
+      <Section
+        title="استيراد كشف حساب · Import"
+        subtitle="ملف CSV من البنك؛ الصفوف المكررة بتتجاهل"
+      >
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border p-4">
+          <select
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            value={acc}
+            onChange={(e) => setAcc(e.target.value)}
+          >
+            <option value="">الحساب…</option>
+            {(accounts.data ?? []).map((a: any) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <Input
+            type="file"
+            accept=".csv"
+            className="max-w-xs"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void importCsv(f);
+            }}
+          />
+        </div>
+      </Section>
+
+      <Section
+        title="محتاجة مطابقة · To match"
+        subtitle="اقتراحات بالمبلغ أو رقم الأوردر؛ مفيش حاجة بتتطابق لوحدها"
+      >
+        {!list.length ? (
+          <Empty>مفيش حاجة محتاجة مطابقة ✓</Empty>
+        ) : (
+          <div className="divide-y rounded-xl border">
+            {list.map((t: any) => {
+              const s = (sugg.data ?? []).filter((x: any) => x.transaction_id === t.id).slice(0, 3);
+              return (
+                <div key={t.id} className="space-y-2 px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm">{t.description || "—"}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {t.txn_date} · {t.fin_accounts?.name}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-sm font-semibold tabular-nums">
+                      {egp(Number(t.amount))}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {s.map((x: any) => (
+                      <Button
+                        key={x.order_id}
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          if (
+                            await run(
+                              db
+                                .from("fin_cash_transactions")
+                                .update({
+                                  order_id: x.order_id,
+                                  status: "matched",
+                                  category: "customer_collection",
+                                })
+                                .eq("id", t.id),
+                            )
+                          )
+                            refresh();
+                        }}
+                      >
+                        {x.order_number} · {egp(Number(x.outstanding))}
+                      </Button>
+                    ))}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs"
+                      onClick={async () => {
+                        if (
+                          await run(
+                            db
+                              .from("fin_cash_transactions")
+                              .update({ status: "ignored" })
+                              .eq("id", t.id),
+                          )
+                        )
+                          refresh();
+                      }}
+                    >
+                      تجاهل
                     </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {!unmatched.length ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
-                    No unmatched transactions · مفيش حاجة محتاجة مطابقة
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Supplier payables · مستحقات الموردين</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Supplier</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Due</TableHead>
-                <TableHead>Outstanding</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(payables.data ?? []).map((p: any) => (
-                <TableRow key={p.purchase_id}>
-                  <TableCell>{p.supplier}</TableCell>
-                  <TableCell>{p.purchase_date}</TableCell>
-                  <TableCell>
-                    {p.due_date ?? "—"}
-                    {p.due_date && p.due_date < new Date().toISOString().slice(0, 10) ? (
-                      <Badge variant="destructive" className="ml-2">
-                        late
-                      </Badge>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>{egp(Number(p.outstanding))}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Section>
     </div>
   );
 }

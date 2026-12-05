@@ -142,7 +142,7 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
         <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <Kpi ar="كاش عند الاستلام" en="COD (archived)" value={C?.cod?.amount} note={C ? `${C.cod.orders} orders` : undefined} badge={{ text: "متحصّل", tone: "ok" }} onClick={() => onNavigate("cash", "paid")} />
           <Kpi ar="كاشير صافي" en="Kashier net" value={C?.kashier?.net_received} note={C ? `تأكيدك ${egp(C.kashier.owner_confirmed_net)} · بنك ${egp(C.kashier.bank_confirmed_net)}` : undefined} badge={{ text: "متحصّل", tone: "ok" }} onClick={() => onNavigate("cash", "paid")} />
-          <Kpi ar="كاشير متوقع ومش متأكد" en="Kashier expected, unconfirmed" value={C?.kashier?.expected_unconfirmed?.net} note={C ? `${C.kashier.expected_unconfirmed.orders} orders · مش محسوب` : undefined} badge={{ text: "متوقع", tone: "info" }} onClick={() => onNavigate("cash", "cash")} />
+          <Kpi ar="كاشير متوقع ومش متأكد" en="Kashier expected, unconfirmed" value={C?.kashier?.expected_unconfirmed?.net} note={C ? `${C.kashier.expected_unconfirmed.orders} orders · مش محسوب` : undefined} badge={{ text: "متوقع", tone: "info" }} onClick={() => onNavigate("cash", "kashier")} />
           <Kpi ar="متحصّل تاريخي (من غير تاريخ)" en="Owner-confirmed historical (undated)" value={C?.historical_owner_confirmed_undated?.amount} note={C ? `${C.historical_owner_confirmed_undated.orders} orders · برّه إجمالي الفترة` : undefined} badge={{ text: "تأكيدك", tone: "ok" }} onClick={() => onNavigate("cash", "paid")} />
           <Kpi ar="طرق تانية" en="Other" value={C?.other?.amount} note={C ? `${C.other.orders} orders` : undefined} onClick={() => onNavigate("cash", "paid")} />
         </CardContent>
@@ -153,8 +153,8 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Kpi ar="الكاش والبنك المتاح" en="Available cash & bank" value={K?.verified_cash} missing={K && !hasCashAccounts ? "مش متسجل · not recorded" : undefined} onClick={() => onNavigate("cash", "cash")} />
           <Kpi ar="متوقع من شركات الشحن" en="Expected courier collections" value={K?.receivables?.cod_with_couriers} note={K ? `${K.receivables.cod_orders} orders · اتشحن ولسه متأرشفش` : undefined} onClick={() => onNavigate("cash", "cash")} />
-          <Kpi ar="تحويلات كاشير جاية" en="Upcoming Kashier" value={kashier.data?.upcoming} note={kashier.data ? `${kashier.data.upcomingDays} payout day(s)` : undefined} badge={{ text: "متوقع", tone: "info" }} onClick={() => onNavigate("cash", "cash")} />
-          <Kpi ar="تحويلات كاشير متأخرة" en="Overdue Kashier" value={kashier.data?.overdue} note={kashier.data ? `${kashier.data.overdueDays} day(s) بعد 5 ديسمبر` : undefined} badge={kashier.data?.overdue ? { text: "متأخر", tone: "warn" } : undefined} onClick={() => onNavigate("cash", "cash")} />
+          <Kpi ar="تحويلات كاشير جاية" en="Upcoming Kashier" value={kashier.data?.upcoming} note={kashier.data ? `${kashier.data.upcomingDays} payout day(s)` : undefined} badge={{ text: "متوقع", tone: "info" }} onClick={() => onNavigate("cash", "kashier")} />
+          <Kpi ar="تحويلات كاشير متأخرة" en="Overdue Kashier" value={kashier.data?.overdue} note={kashier.data ? `${kashier.data.overdueDays} day(s) بعد 5 ديسمبر` : undefined} badge={kashier.data?.overdue ? { text: "متأخر", tone: "warn" } : undefined} onClick={() => onNavigate("cash", "kashier")} />
           <Kpi ar="قيمة المخزون (سعر الاستبدال)" en="Inventory, replacement cost" value={I?.replacement_value} note={I ? `${I.units_on_hand} units` : undefined} onClick={() => onNavigate("profit", "products")} />
           <Kpi ar="مستحق للموردين" en="Supplier balances" value={K?.payables?.total} missing={K && Number(K.payables.total) === 0 ? "مفيش مشتريات متسجلة" : undefined} onClick={() => onNavigate("cash", "cash")} />
         </div>
