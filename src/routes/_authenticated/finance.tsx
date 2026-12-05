@@ -13,6 +13,7 @@ import { ExpensesTab } from "@/components/finance/expenses-tab";
 import { PayrollTab } from "@/components/finance/payroll-tab";
 import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
 import { AuditTab } from "@/components/finance/audit-tab";
+import { SuppliersTab } from "@/components/finance/suppliers-tab";
 import { CashTab } from "@/components/finance/cash-tab";
 import { AskCfoTab } from "@/components/finance/ask-cfo-tab";
 import { OverviewTab } from "@/components/finance/overview-tab";
@@ -32,9 +33,21 @@ const scrollTabs = "flex w-full justify-start overflow-x-auto";
 
 export function FinancePage({ title = "AI CFO" }: { title?: string }) {
   const [section, setSection] = useState("overview");
-  const [sub, setSub] = useState<Record<string, string>>({ cash: "paid", profit: "orders", expenses: "expenses", audit: "alerts" });
-  const go = (sec: string, tab?: string) => { if (tab) setSub((x) => ({ ...x, [sec]: tab })); setSection(sec); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const subTabs = (sec: string) => ({ value: sub[sec], onValueChange: (v: string) => setSub((x) => ({ ...x, [sec]: v })) });
+  const [sub, setSub] = useState<Record<string, string>>({
+    cash: "paid",
+    profit: "orders",
+    expenses: "expenses",
+    audit: "alerts",
+  });
+  const go = (sec: string, tab?: string) => {
+    if (tab) setSub((x) => ({ ...x, [sec]: tab }));
+    setSection(sec);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const subTabs = (sec: string) => ({
+    value: sub[sec],
+    onValueChange: (v: string) => setSub((x) => ({ ...x, [sec]: v })),
+  });
   const qc = useQueryClient();
   const { isFinanceUnlocked, lockFinanceSession } = useFinanceLock();
 
@@ -68,30 +81,48 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
   return (
     <AppShell
       title={title}
-      actions={<Button variant="outline" size="sm" onClick={lockFinance}>Lock</Button>}
+      actions={
+        <Button variant="outline" size="sm" onClick={lockFinance}>
+          Lock
+        </Button>
+      }
     >
       <PeriodProvider>
-        <div className="mb-4"><PeriodFilter /></div>
+        <div className="mb-4">
+          <PeriodFilter />
+        </div>
         <Tabs value={section} onValueChange={setSection}>
           <TabsList className={scrollTabs}>
             <TabsTrigger value="overview">نظرة عامة · Overview</TabsTrigger>
             <TabsTrigger value="ask">اسأل · Ask CFO</TabsTrigger>
             <TabsTrigger value="cash">الكاش · Cash</TabsTrigger>
+            <TabsTrigger value="suppliers">الموردين · Suppliers</TabsTrigger>
             <TabsTrigger value="profit">الأرباح · Profit</TabsTrigger>
             <TabsTrigger value="expenses">المصروفات · Expenses</TabsTrigger>
             <TabsTrigger value="audit">المراجعة · Audit</TabsTrigger>
           </TabsList>
-          <TabsContent value="overview" className="mt-4"><OverviewTab onNavigate={go} /></TabsContent>
-          <TabsContent value="ask" className="mt-4"><AskCfoTab /></TabsContent>
+          <TabsContent value="overview" className="mt-4">
+            <OverviewTab onNavigate={go} />
+          </TabsContent>
+          <TabsContent value="ask" className="mt-4">
+            <AskCfoTab />
+          </TabsContent>
           <TabsContent value="cash" className="mt-4">
             <Tabs {...subTabs("cash")}>
               <TabsList className={scrollTabs}>
                 <TabsTrigger value="paid">المحصّل · Orders Paid</TabsTrigger>
-                <TabsTrigger value="cash">الكاش وكاشير والموردين · Cash, Kashier, Suppliers</TabsTrigger>
+                <TabsTrigger value="cash">الكاش وكاشير · Cash & Kashier</TabsTrigger>
               </TabsList>
-              <TabsContent value="paid" className="mt-4"><OrdersPaidTab /></TabsContent>
-              <TabsContent value="cash" className="mt-4"><CashTab /></TabsContent>
+              <TabsContent value="paid" className="mt-4">
+                <OrdersPaidTab />
+              </TabsContent>
+              <TabsContent value="cash" className="mt-4">
+                <CashTab />
+              </TabsContent>
             </Tabs>
+          </TabsContent>
+          <TabsContent value="suppliers" className="mt-4">
+            <SuppliersTab />
           </TabsContent>
           <TabsContent value="profit" className="mt-4">
             <Tabs {...subTabs("profit")}>
@@ -100,9 +131,15 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
                 <TabsTrigger value="pl">الأرباح والخسائر · P&amp;L</TabsTrigger>
                 <TabsTrigger value="products">المنتجات · Products</TabsTrigger>
               </TabsList>
-              <TabsContent value="orders" className="mt-4"><OrdersProfitTab /></TabsContent>
-              <TabsContent value="pl" className="mt-4"><ProfitLossTab /></TabsContent>
-              <TabsContent value="products" className="mt-4"><InsightsTab part="products" /></TabsContent>
+              <TabsContent value="orders" className="mt-4">
+                <OrdersProfitTab />
+              </TabsContent>
+              <TabsContent value="pl" className="mt-4">
+                <ProfitLossTab />
+              </TabsContent>
+              <TabsContent value="products" className="mt-4">
+                <InsightsTab part="products" />
+              </TabsContent>
             </Tabs>
           </TabsContent>
           <TabsContent value="expenses" className="mt-4">
@@ -111,8 +148,12 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
                 <TabsTrigger value="expenses">المصروفات · Expenses</TabsTrigger>
                 <TabsTrigger value="payroll">المرتبات · Payroll</TabsTrigger>
               </TabsList>
-              <TabsContent value="expenses" className="mt-4"><ExpensesTab /></TabsContent>
-              <TabsContent value="payroll" className="mt-4"><PayrollTab /></TabsContent>
+              <TabsContent value="expenses" className="mt-4">
+                <ExpensesTab />
+              </TabsContent>
+              <TabsContent value="payroll" className="mt-4">
+                <PayrollTab />
+              </TabsContent>
             </Tabs>
           </TabsContent>
           <TabsContent value="audit" className="mt-4">
@@ -121,8 +162,12 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
                 <TabsTrigger value="alerts">التنبيهات والتوقعات · Alerts & Forecast</TabsTrigger>
                 <TabsTrigger value="audit">مراجعة الحسابات · Audit</TabsTrigger>
               </TabsList>
-              <TabsContent value="alerts" className="mt-4"><InsightsTab part="alerts" /></TabsContent>
-              <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
+              <TabsContent value="alerts" className="mt-4">
+                <InsightsTab part="alerts" />
+              </TabsContent>
+              <TabsContent value="audit" className="mt-4">
+                <AuditTab />
+              </TabsContent>
             </Tabs>
           </TabsContent>
         </Tabs>
@@ -183,7 +228,9 @@ export function FinanceUnlockScreen() {
             <LockKeyhole className="h-5 w-5" />
           </div>
           <CardTitle>Finance is locked</CardTitle>
-          <CardDescription>Enter the finance password to view Orders Profit, Expenses, Payroll, and Profit & Loss.</CardDescription>
+          <CardDescription>
+            Enter the finance password to view Orders Profit, Expenses, Payroll, and Profit & Loss.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-3">

@@ -8,18 +8,21 @@ import { applyAccountingRules, type RefundRow } from "@/lib/ask-cfo";
 
 export function userScopedClient(accessToken: string) {
   const url = process.env.SUPABASE_URL ?? (import.meta as any).env?.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY ?? (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY;
   return createClient(url, key, {
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
     auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
   });
 }
 
-export const cfoSystemPrompt = () => `You are Mansouj's AI CFO and Financial Auditor (Mansouj: Egyptian home textiles — handmade loom blankets/coverlets and Egyptian cotton sheets; Shopify store; COD via couriers and online via Kashier).
+export const cfoSystemPrompt =
+  () => `You are Mansouj's AI CFO and Financial Auditor (Mansouj: Egyptian home textiles — handmade loom blankets/coverlets and Egyptian cotton sheets; Shopify store; COD via couriers and online via Kashier).
 Rules:
 - Get every figure from tools. Never compute business figures from memory and never invent missing data; if data is missing say so and say what record is needed.
 - You are read-only: you cannot change anything. Recommend actions; the owner performs them.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
+- Suppliers: purchase invoices are inventory (balance sheet), never operating expenses; COGS stays the recorded cost on each order line. A cheque settles the supplier balance when issued but is a cash obligation on its due date until cleared — never add a cheque and the invoice it pays together. Opening balances that are null were not entered by the owner: say so, do not assume zero. Drafts are not posted invoices. You cannot post, pay, receive stock or change Shopify; tell the user to do that in the Suppliers section.
 - Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
 - Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - One-time owner-confirmed reconciliation (2026-12-05): every non-Kashier order Delivered and not archived on that date is collected (collection date unknown, never invent one); it appears as owner_confirmed_historical outside period totals.
@@ -33,19 +36,142 @@ export const CFO_SYSTEM_PROMPT = cfoSystemPrompt();
 
 const dateP = { type: "string", description: "YYYY-MM-DD" };
 export const CFO_TOOLS = [
-  { name: "period_summary", description: "Sales, refunds, store credit, net sales, COGS, shipping, packaging, fees, expenses, payroll, gross/contribution/net profit and data-quality flags for a date range (order date for sales/costs, refund date for refunds).", parameters: { type: "object", properties: { from: dateP, to: dateP }, required: ["from", "to"] } },
-  { name: "product_performance", description: "Per SKU: units, revenue, recorded COGS, gross profit, margin, contribution, list vs average price (discount %), on hand, current unit cost, replacement stock value, units last 90d, days of cover, turnover, suggested reorder, cost quality. Optional text filter on product/SKU/category/size/color.", parameters: { type: "object", properties: { from: dateP, to: dateP, filter: { type: "string" }, limit: { type: "number" } }, required: ["from", "to"] } },
-  { name: "cash_position", description: "Verified cash per account (only accounts with an opening balance), receivables by channel (not verified as collected), payables, monthly commitments, unmatched transactions.", parameters: { type: "object", properties: {} } },
-  { name: "receivables", description: "Orders with money expected but no matched cash record. Includes whether Shopify archived the order (owner's 'Orders Paid' marker, not verified cash).", parameters: { type: "object", properties: { channel: { type: "string", enum: ["cod", "kashier", "other"] }, limit: { type: "number" } } } },
-  { name: "kashier_payouts", description: "Kashier payout schedule: per payout date (2 business days after order, Fri/Sat/holidays skipped) the orders, amount paid, fee 2.2% + 14% VAT, 5 EGP transfer fee, expected transfer, recorded amount received, difference and status (upcoming/not_recorded/matched/difference).", parameters: { type: "object", properties: { from: dateP, to: dateP } } },
-  { name: "collections", description: "Money collected in a period (Orders Paid): COD/other by Shopify archive date, Kashier by payout date net of 2.2%+VAT fees and 5 EGP per transfer day.", parameters: { type: "object", properties: { from: dateP, to: dateP }, required: ["from", "to"] } },
-  { name: "cash_flow_monthly", description: "Recorded cash in/out per month.", parameters: { type: "object", properties: { months: { type: "number" } } } },
-  { name: "alerts", description: "Current financial alerts with severity, count, EGP impact and details.", parameters: { type: "object", properties: {} } },
-  { name: "audit_findings", description: "Deterministic audit findings with the records behind them; optional check_code filter (e.g. missing_product_cost, negative_contribution, refund_not_in_order_total, cost_above_price).", parameters: { type: "object", properties: { check_code: { type: "string" }, limit: { type: "number" } } } },
-  { name: "forecast", description: "Forecast per month from the last 3 full months, expected collections, inventory needed for 60 days, with warnings.", parameters: { type: "object", properties: {} } },
-  { name: "inventory_valuation", description: "Replacement value of stock, units, variants without cost, negative stock.", parameters: { type: "object", properties: {} } },
-  { name: "order_lookup", description: "One order with its lines (recorded costs), refunds and matched cash.", parameters: { type: "object", properties: { order_number: { type: "string" } }, required: ["order_number"] } },
-  { name: "expenses", description: "Recorded operating expenses in a date range.", parameters: { type: "object", properties: { from: dateP, to: dateP } }, },
+  {
+    name: "period_summary",
+    description:
+      "Sales, refunds, store credit, net sales, COGS, shipping, packaging, fees, expenses, payroll, gross/contribution/net profit and data-quality flags for a date range (order date for sales/costs, refund date for refunds).",
+    parameters: {
+      type: "object",
+      properties: { from: dateP, to: dateP },
+      required: ["from", "to"],
+    },
+  },
+  {
+    name: "product_performance",
+    description:
+      "Per SKU: units, revenue, recorded COGS, gross profit, margin, contribution, list vs average price (discount %), on hand, current unit cost, replacement stock value, units last 90d, days of cover, turnover, suggested reorder, cost quality. Optional text filter on product/SKU/category/size/color.",
+    parameters: {
+      type: "object",
+      properties: { from: dateP, to: dateP, filter: { type: "string" }, limit: { type: "number" } },
+      required: ["from", "to"],
+    },
+  },
+  {
+    name: "cash_position",
+    description:
+      "Verified cash per account (only accounts with an opening balance), receivables by channel (not verified as collected), payables, monthly commitments, unmatched transactions.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "receivables",
+    description:
+      "Orders with money expected but no matched cash record. Includes whether Shopify archived the order (owner's 'Orders Paid' marker, not verified cash).",
+    parameters: {
+      type: "object",
+      properties: {
+        channel: { type: "string", enum: ["cod", "kashier", "other"] },
+        limit: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "kashier_payouts",
+    description:
+      "Kashier payout schedule: per payout date (2 business days after order, Fri/Sat/holidays skipped) the orders, amount paid, fee 2.2% + 14% VAT, 5 EGP transfer fee, expected transfer, recorded amount received, difference and status (upcoming/not_recorded/matched/difference).",
+    parameters: { type: "object", properties: { from: dateP, to: dateP } },
+  },
+  {
+    name: "collections",
+    description:
+      "Money collected in a period (Orders Paid): COD/other by Shopify archive date, Kashier by payout date net of 2.2%+VAT fees and 5 EGP per transfer day.",
+    parameters: {
+      type: "object",
+      properties: { from: dateP, to: dateP },
+      required: ["from", "to"],
+    },
+  },
+  {
+    name: "cash_flow_monthly",
+    description: "Recorded cash in/out per month.",
+    parameters: { type: "object", properties: { months: { type: "number" } } },
+  },
+  {
+    name: "alerts",
+    description: "Current financial alerts with severity, count, EGP impact and details.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "audit_findings",
+    description:
+      "Deterministic audit findings with the records behind them; optional check_code filter (e.g. missing_product_cost, negative_contribution, refund_not_in_order_total, cost_above_price).",
+    parameters: {
+      type: "object",
+      properties: { check_code: { type: "string" }, limit: { type: "number" } },
+    },
+  },
+  {
+    name: "forecast",
+    description:
+      "Forecast per month from the last 3 full months, expected collections, inventory needed for 60 days, with warnings.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "inventory_valuation",
+    description: "Replacement value of stock, units, variants without cost, negative stock.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "order_lookup",
+    description: "One order with its lines (recorded costs), refunds and matched cash.",
+    parameters: {
+      type: "object",
+      properties: { order_number: { type: "string" } },
+      required: ["order_number"],
+    },
+  },
+  {
+    name: "expenses",
+    description: "Recorded operating expenses in a date range.",
+    parameters: { type: "object", properties: { from: dateP, to: dateP } },
+  },
+  {
+    name: "suppliers",
+    description:
+      "Per supplier: opening balance (null = not entered yet), posted invoices, credits/returns, paid, cheques & scheduled payments, balance owed, cash obligations (unpaid invoices + scheduled cheques), overdue, next due date. Purchases are inventory, not operating expenses.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "supplier_obligations",
+    description:
+      "Supplier cash obligations due in the next N days (and overdue): unpaid invoice remainders by invoice due date + scheduled cheques/payments by their due date (an invoice covered by a cheque appears only once, as the cheque). Optional supplier name filter.",
+    parameters: {
+      type: "object",
+      properties: { days: { type: "number" }, supplier: { type: "string" } },
+    },
+  },
+  {
+    name: "supplier_invoices",
+    description:
+      "Purchase invoices in a date range (posted, or drafts awaiting approval), with supplier, number, total, open amount and received vs invoiced quantity.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: dateP,
+        to: dateP,
+        supplier: { type: "string" },
+        status: { type: "string", enum: ["open", "draft"] },
+      },
+    },
+  },
+  {
+    name: "purchase_cost_history",
+    description:
+      "Purchase unit cost history per SKU from posted supplier invoices, with previous cost (to spot increases). Optional SKU/text filter.",
+    parameters: {
+      type: "object",
+      properties: { filter: { type: "string" }, limit: { type: "number" } },
+    },
+  },
 ];
 
 const cap = (rows: any[], n = 40) => (Array.isArray(rows) ? rows.slice(0, n) : rows);
@@ -59,65 +185,213 @@ const validDate = (d: unknown) => typeof d === "string" && /^20[2-9]\d-\d\d-\d\d
 
 export async function runCfoTool(c: any, name: string, a: any): Promise<unknown> {
   if (("from" in (a ?? {}) || "to" in (a ?? {})) && (!validDate(a.from) || !validDate(a.to)))
-    return { error: `Invalid dates ${a.from}..${a.to}. Use YYYY-MM-DD; today is ${new Date().toISOString().slice(0, 10)}.` };
+    return {
+      error: `Invalid dates ${a.from}..${a.to}. Use YYYY-MM-DD; today is ${new Date().toISOString().slice(0, 10)}.`,
+    };
   switch (name) {
     case "period_summary": {
       const summary = await rpc(c, "fin_period_summary", { p_from: a.from, p_to: a.to });
-      const { data, error } = await c.from("order_refunds")
+      const { data, error } = await c
+        .from("order_refunds")
         .select("amount_refunded,gateways,refunded_quantity,orders!inner(order_status)")
-        .gte("refund_processed_at", `${a.from}T00:00:00+02:00`).lte("refund_processed_at", `${a.to}T23:59:59+02:00`).gt("amount_refunded", 0);
+        .gte("refund_processed_at", `${a.from}T00:00:00+02:00`)
+        .lte("refund_processed_at", `${a.to}T23:59:59+02:00`)
+        .gt("amount_refunded", 0);
       if (error) throw new Error(error.message);
-      const refunds: RefundRow[] = (data ?? []).map((r: any) => ({ ...r, order_status: r.orders?.order_status ?? null }));
+      const refunds: RefundRow[] = (data ?? []).map((r: any) => ({
+        ...r,
+        order_status: r.orders?.order_status ?? null,
+      }));
       const f = applyAccountingRules(summary, refunds);
-      return { period: { from: a.from, to: a.to }, figures_egp: f, expenses_by_category: summary.operating_expenses?.by_category, data_quality: summary.data_quality,
-        labels: { verified: "sales, refunds, cogs (recorded), recorded expenses", estimate: "payment fees, default shipping, payroll (current salaries)", provisional_net_profit: f.expensesIncomplete } };
+      return {
+        period: { from: a.from, to: a.to },
+        figures_egp: f,
+        expenses_by_category: summary.operating_expenses?.by_category,
+        data_quality: summary.data_quality,
+        labels: {
+          verified: "sales, refunds, cogs (recorded), recorded expenses",
+          estimate: "payment fees, default shipping, payroll (current salaries)",
+          provisional_net_profit: f.expensesIncomplete,
+        },
+      };
     }
     case "product_performance": {
       const rows: any[] = await rpc(c, "fin_product_performance", { p_from: a.from, p_to: a.to });
       const f = String(a.filter ?? "").toLowerCase();
-      const hit = f ? rows.filter((r) => `${r.product} ${r.sku} ${r.category} ${r.size} ${r.color}`.toLowerCase().includes(f)) : rows;
-      return { rows: cap(hit.sort((x, y) => Number(y.revenue) - Number(x.revenue)), a.limit ?? 40), total_rows: hit.length };
+      const hit = f
+        ? rows.filter((r) =>
+            `${r.product} ${r.sku} ${r.category} ${r.size} ${r.color}`.toLowerCase().includes(f),
+          )
+        : rows;
+      return {
+        rows: cap(
+          hit.sort((x, y) => Number(y.revenue) - Number(x.revenue)),
+          a.limit ?? 40,
+        ),
+        total_rows: hit.length,
+      };
     }
-    case "cash_position": return rpc(c, "fin_cash_position");
+    case "cash_position":
+      return rpc(c, "fin_cash_position");
     case "receivables": {
-      const { data, error } = await c.from("fin_receivables").select("order_number,order_date,order_status,channel,outstanding,collection_status").order("order_date");
+      const { data, error } = await c
+        .from("fin_receivables")
+        .select("order_number,order_date,order_status,channel,outstanding,collection_status")
+        .order("order_date");
       if (error) throw new Error(error.message);
       const rows = (data ?? []).filter((r: any) => !a.channel || r.channel === a.channel);
       const totals: Record<string, { orders: number; amount: number }> = {};
       for (const r of rows) {
         const k = `${r.channel}_${r.collection_status}`;
-        totals[k] = { orders: (totals[k]?.orders ?? 0) + 1, amount: Math.round(((totals[k]?.amount ?? 0) + Number(r.outstanding)) * 100) / 100 };
+        totals[k] = {
+          orders: (totals[k]?.orders ?? 0) + 1,
+          amount: Math.round(((totals[k]?.amount ?? 0) + Number(r.outstanding)) * 100) / 100,
+        };
       }
       const grand = Object.values(totals).reduce((x, t) => x + t.amount, 0);
-      return { grand_total_outstanding_egp: Math.round(grand), total_orders: rows.length, totals_by_channel: totals, note: "COD/other: delivered, not archived, no matched cash. Kashier: collection_status pending / expected_unconfirmed / reported_missing", oldest_sample: rows.slice(0, a.limit ?? 15) };
+      return {
+        grand_total_outstanding_egp: Math.round(grand),
+        total_orders: rows.length,
+        totals_by_channel: totals,
+        note: "COD/other: delivered, not archived, no matched cash. Kashier: collection_status pending / expected_unconfirmed / reported_missing",
+        oldest_sample: rows.slice(0, a.limit ?? 15),
+      };
     }
     case "kashier_payouts": {
-      const { data, error } = await c.from("fin_kashier_settlements").select("*").gte("payout_date", a.from).lte("payout_date", a.to).order("payout_date");
+      const { data, error } = await c
+        .from("fin_kashier_settlements")
+        .select("*")
+        .gte("payout_date", a.from)
+        .lte("payout_date", a.to)
+        .order("payout_date");
       if (error) throw new Error(error.message);
       return cap(data ?? [], 60);
     }
-    case "collections": return rpc(c, "fin_collections_summary", { p_from: a.from, p_to: a.to });
-    case "cash_flow_monthly": return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
-    case "alerts": return rpc(c, "fin_alerts");
+    case "collections":
+      return rpc(c, "fin_collections_summary", { p_from: a.from, p_to: a.to });
+    case "cash_flow_monthly":
+      return rpc(c, "fin_cash_flow_monthly", { p_months: a.months ?? 12 });
+    case "alerts":
+      return rpc(c, "fin_alerts");
     case "audit_findings": {
       const rows: any[] = await rpc(c, "fin_audit_findings");
-      return cap(a.check_code ? rows.filter((r) => r.check_code === a.check_code) : rows, a.limit ?? 40);
+      return cap(
+        a.check_code ? rows.filter((r) => r.check_code === a.check_code) : rows,
+        a.limit ?? 40,
+      );
     }
-    case "forecast": return rpc(c, "fin_forecast", { p_months: 3 });
-    case "inventory_valuation": return rpc(c, "fin_inventory_valuation");
+    case "forecast":
+      return rpc(c, "fin_forecast", { p_months: 3 });
+    case "inventory_valuation":
+      return rpc(c, "fin_inventory_valuation");
     case "order_lookup": {
       const num = String(a.order_number).startsWith("#") ? a.order_number : `#${a.order_number}`;
-      const { data, error } = await c.from("orders")
-        .select("order_number,order_date,order_status,payment_gateway,total_selling_price,original_total_price,total_refunded,refund_status,items_cost,shipping_cost,packaging_cost,is_shopify_archived,order_items(sku,product_name,quantity,unit_selling_price,unit_cost,cost_source,line_status),order_refunds(amount_refunded,gateways,refund_processed_at,refunded_quantity),fin_cash_transactions(txn_date,amount,status)")
-        .eq("order_number", num).maybeSingle();
+      const { data, error } = await c
+        .from("orders")
+        .select(
+          "order_number,order_date,order_status,payment_gateway,total_selling_price,original_total_price,total_refunded,refund_status,items_cost,shipping_cost,packaging_cost,is_shopify_archived,order_items(sku,product_name,quantity,unit_selling_price,unit_cost,cost_source,line_status),order_refunds(amount_refunded,gateways,refund_processed_at,refunded_quantity),fin_cash_transactions(txn_date,amount,status)",
+        )
+        .eq("order_number", num)
+        .maybeSingle();
       if (error) throw new Error(error.message);
       return data ?? { error: "order not found" };
     }
+    case "suppliers": {
+      const { data, error } = await c.from("fin_supplier_balances").select("*");
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    case "supplier_obligations": {
+      const days = Math.min(Math.max(Number(a.days ?? 30), 1), 365);
+      const until = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+      let q = c
+        .from("fin_supplier_obligations")
+        .select("supplier,kind,ref,due_date,amount")
+        .lte("due_date", until)
+        .order("due_date");
+      if (a.supplier) q = q.ilike("supplier", `%${a.supplier}%`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      const today = new Date().toISOString().slice(0, 10);
+      const sum = (r: any[]) => Math.round(r.reduce((x, o) => x + Number(o.amount), 0));
+      return {
+        days,
+        total_egp: sum(data ?? []),
+        overdue_egp: sum((data ?? []).filter((o: any) => o.due_date < today)),
+        items: cap(data ?? [], 60),
+        note: "Obligations with no due date are not included here; see suppliers.cash_obligations.",
+      };
+    }
+    case "supplier_invoices": {
+      let q = c
+        .from("fin_purchases")
+        .select("id,supplier,invoice_number,purchase_date,due_date,amount,status")
+        .neq("status", "cancelled")
+        .order("purchase_date", { ascending: false })
+        .limit(80);
+      if (validDate(a.from)) q = q.gte("purchase_date", a.from);
+      if (validDate(a.to)) q = q.lte("purchase_date", a.to);
+      if (a.status) q = q.eq("status", a.status);
+      if (a.supplier) q = q.ilike("supplier", `%${a.supplier}%`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      const ids = (data ?? []).map((p: any) => p.id);
+      const [{ data: open }, { data: rec }] = await Promise.all([
+        ids.length
+          ? c
+              .from("fin_supplier_open_items")
+              .select("purchase_id,open_amount")
+              .in("purchase_id", ids)
+          : { data: [] },
+        ids.length
+          ? c
+              .from("fin_purchase_line_receipts")
+              .select("purchase_id,invoiced,received")
+              .in("purchase_id", ids)
+          : { data: [] },
+      ]);
+      const rows = (data ?? []).map((p: any) => ({
+        ...p,
+        open_amount: (open ?? []).find((o: any) => o.purchase_id === p.id)?.open_amount ?? null,
+        qty_invoiced: (rec ?? [])
+          .filter((r: any) => r.purchase_id === p.id)
+          .reduce((x: number, r: any) => x + Number(r.invoiced), 0),
+        qty_received: (rec ?? [])
+          .filter((r: any) => r.purchase_id === p.id)
+          .reduce((x: number, r: any) => x + Number(r.received), 0),
+      }));
+      return {
+        count: rows.length,
+        total_posted_egp: Math.round(
+          rows
+            .filter((r: any) => r.status === "open")
+            .reduce((x: number, r: any) => x + Number(r.amount), 0),
+        ),
+        invoices: rows,
+      };
+    }
+    case "purchase_cost_history": {
+      let q = c
+        .from("fin_purchase_cost_history")
+        .select("*")
+        .order("purchase_date", { ascending: false })
+        .limit(a.limit ?? 40);
+      if (a.filter) q = q.ilike("sku", `%${a.filter}%`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data;
+    }
     case "expenses": {
-      const { data, error } = await c.from("expenses").select("expense_date,category,description,amount").gte("expense_date", a.from ?? "2000-01-01").lte("expense_date", a.to ?? "2999-12-31").order("expense_date");
+      const { data, error } = await c
+        .from("expenses")
+        .select("expense_date,category,description,amount")
+        .gte("expense_date", a.from ?? "2000-01-01")
+        .lte("expense_date", a.to ?? "2999-12-31")
+        .order("expense_date");
       if (error) throw new Error(error.message);
       return cap(data ?? [], 60);
     }
-    default: return { error: `unknown tool ${name}` };
+    default:
+      return { error: `unknown tool ${name}` };
   }
 }
