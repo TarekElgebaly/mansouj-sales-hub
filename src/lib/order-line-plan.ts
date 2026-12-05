@@ -114,6 +114,14 @@ export function skuSignature(value?: string | null): string {
   return parts.sort().join("|");
 }
 
+/** Product name (letters and digits only) + order-independent variant parts. */
+export function nameVariantKey(name?: string | null, variant?: string | null): string {
+  const n = (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!n) return "";
+  const v = ((variant ?? "").toUpperCase().replace(/\+\d+/g, "").match(/[A-Z]+|\d+/g) ?? []).sort().join("|");
+  return `${n}#${v}`;
+}
+
 function num(value: unknown): number {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
@@ -179,24 +187,35 @@ export function planOrderLines(lines: PlannedLineInput[], existing: ExistingLine
   // Pass 1: line id, then exact legacy keys.
   const matches: Array<ExistingLineRow | null> = lines.map((line) => findExisting(line));
 
-  // Pass 2: legacy rows (no line id) whose SKU was renamed in Shopify. Pair a
-  // remaining line with a remaining legacy row only when their SKU signature
-  // is the same and unique on both sides within this order (one-to-one).
-  const legacyLeft = existing.filter((row) => unused.has(row.id) && !row.shopify_line_item_id);
-  if (legacyLeft.length) {
-    const countBy = <T,>(items: T[], key: (t: T) => string) => {
-      const m = new Map<string, number>();
-      for (const it of items) { const k = key(it); if (k) m.set(k, (m.get(k) ?? 0) + 1); }
-      return m;
-    };
-    const openLines = lines.map((line, i) => ({ line, i })).filter(({ i }) => !matches[i]);
-    const lineSigs = countBy(openLines, ({ line }) => skuSignature(line.originalSku ?? line.sku));
-    const rowSigs = countBy(legacyLeft, (row) => skuSignature(row.sku));
-    for (const { line, i } of openLines) {
-      const sig = skuSignature(line.originalSku ?? line.sku);
-      if (!sig || lineSigs.get(sig) !== 1 || rowSigs.get(sig) !== 1) continue;
-      const row = legacyLeft.find((r) => skuSignature(r.sku) === sig);
-      matches[i] = take(row);
+  // Pass 2: legacy rows (no line id) whose SKU or variant label was renamed in
+  // Shopify. Group the still-open lines and the remaining legacy rows by an
+  // order-independent key; pair a group only when both sides have the same
+  // number of rows and every legacy row in it has the same cost, so the result
+  // never depends on which row is paired with which. First by SKU signature,
+  // then by product name + variant parts.
+  const keyFns: Array<[(line: PlannedLineInput) => string, (row: ExistingLineRow) => string]> = [
+    [(line) => skuSignature(line.originalSku ?? line.sku), (row) => skuSignature(row.sku)],
+    [(line) => nameVariantKey(line.productName, line.variant), (row) => nameVariantKey(row.product_name, row.variant)],
+  ];
+  for (const [lineKey, rowKey] of keyFns) {
+    const legacyLeft = existing.filter((row) => unused.has(row.id) && !row.shopify_line_item_id);
+    if (!legacyLeft.length) break;
+    const openByKey = new Map<string, number[]>();
+    lines.forEach((line, i) => {
+      if (matches[i]) return;
+      const k = lineKey(line);
+      if (k) openByKey.set(k, [...(openByKey.get(k) ?? []), i]);
+    });
+    const rowsByKey = new Map<string, ExistingLineRow[]>();
+    for (const row of legacyLeft) {
+      const k = rowKey(row);
+      if (k) rowsByKey.set(k, [...(rowsByKey.get(k) ?? []), row]);
+    }
+    for (const [k, idxs] of openByKey) {
+      const rows = rowsByKey.get(k);
+      if (!rows || rows.length !== idxs.length) continue;
+      if (new Set(rows.map((r) => num(r.unit_cost))).size !== 1) continue;
+      idxs.forEach((i, j) => { matches[i] = take(rows[j]); });
     }
   }
 
