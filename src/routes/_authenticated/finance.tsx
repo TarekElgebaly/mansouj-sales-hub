@@ -14,6 +14,7 @@ import { PayrollTab } from "@/components/finance/payroll-tab";
 import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
 import { AuditTab } from "@/components/finance/audit-tab";
 import { CashTab } from "@/components/finance/cash-tab";
+import { AskCfoTab } from "@/components/finance/ask-cfo-tab";
 import { OrdersPaidTab } from "@/components/finance/orders-paid-tab";
 import { InsightsTab } from "@/components/finance/insights-tab";
 import { PeriodProvider, PeriodFilter } from "@/components/finance/period-filter";
@@ -23,11 +24,13 @@ import { useQueryClient } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/_authenticated/finance")({
   head: () => ({ meta: [{ title: "Finance — Mansouj" }] }),
-  component: FinancePage,
+  component: () => <FinancePage title="AI CFO" />,
 });
 
-function FinancePage() {
-  const [tab, setTab] = useState("orders");
+const scrollTabs = "flex w-full justify-start overflow-x-auto";
+
+export function FinancePage({ title = "AI CFO" }: { title?: string }) {
+  const [section, setSection] = useState("ask");
   const qc = useQueryClient();
   const { isFinanceUnlocked, lockFinanceSession } = useFinanceLock();
 
@@ -52,7 +55,7 @@ function FinancePage() {
 
   if (!isFinanceUnlocked) {
     return (
-      <AppShell title="Finance">
+      <AppShell title={title}>
         <FinanceUnlockScreen />
       </AppShell>
     );
@@ -60,30 +63,62 @@ function FinancePage() {
 
   return (
     <AppShell
-      title="Finance"
-      actions={<Button variant="outline" size="sm" onClick={lockFinance}>Lock Finance</Button>}
+      title={title}
+      actions={<Button variant="outline" size="sm" onClick={lockFinance}>Lock</Button>}
     >
       <PeriodProvider>
         <div className="mb-4"><PeriodFilter /></div>
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="paid">Orders Paid · المحصّل</TabsTrigger>
-            <TabsTrigger value="orders">Orders Profit</TabsTrigger>
-            <TabsTrigger value="expenses">Expenses</TabsTrigger>
-            <TabsTrigger value="payroll">Payroll</TabsTrigger>
-            <TabsTrigger value="pl">Profit &amp; Loss</TabsTrigger>
-            <TabsTrigger value="audit">Engine &amp; Audit</TabsTrigger>
-            <TabsTrigger value="cash">Cash · الكاش</TabsTrigger>
-            <TabsTrigger value="insights">Insights · تحليلات</TabsTrigger>
+        <Tabs value={section} onValueChange={setSection}>
+          <TabsList className={scrollTabs}>
+            <TabsTrigger value="ask">اسأل 🤖</TabsTrigger>
+            <TabsTrigger value="money">الفلوس</TabsTrigger>
+            <TabsTrigger value="profit">الأرباح</TabsTrigger>
+            <TabsTrigger value="spend">المصروفات</TabsTrigger>
+            <TabsTrigger value="review">المراجعة</TabsTrigger>
           </TabsList>
-          <TabsContent value="orders" className="mt-4"><OrdersProfitTab /></TabsContent>
-          <TabsContent value="expenses" className="mt-4"><ExpensesTab /></TabsContent>
-          <TabsContent value="payroll" className="mt-4"><PayrollTab /></TabsContent>
-          <TabsContent value="pl" className="mt-4"><ProfitLossTab /></TabsContent>
-          <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
-          <TabsContent value="paid" className="mt-4"><OrdersPaidTab /></TabsContent>
-          <TabsContent value="cash" className="mt-4"><CashTab /></TabsContent>
-          <TabsContent value="insights" className="mt-4"><InsightsTab /></TabsContent>
+          <TabsContent value="ask" className="mt-4"><AskCfoTab /></TabsContent>
+          <TabsContent value="money" className="mt-4">
+            <Tabs defaultValue="paid">
+              <TabsList className={scrollTabs}>
+                <TabsTrigger value="paid">المحصّل · Orders Paid</TabsTrigger>
+                <TabsTrigger value="cash">الكاش وكاشير · Cash</TabsTrigger>
+              </TabsList>
+              <TabsContent value="paid" className="mt-4"><OrdersPaidTab /></TabsContent>
+              <TabsContent value="cash" className="mt-4"><CashTab /></TabsContent>
+            </Tabs>
+          </TabsContent>
+          <TabsContent value="profit" className="mt-4">
+            <Tabs defaultValue="orders">
+              <TabsList className={scrollTabs}>
+                <TabsTrigger value="orders">ربح الأوردرات · Orders Profit</TabsTrigger>
+                <TabsTrigger value="pl">الأرباح والخسائر · P&amp;L</TabsTrigger>
+                <TabsTrigger value="products">المنتجات · Products</TabsTrigger>
+              </TabsList>
+              <TabsContent value="orders" className="mt-4"><OrdersProfitTab /></TabsContent>
+              <TabsContent value="pl" className="mt-4"><ProfitLossTab /></TabsContent>
+              <TabsContent value="products" className="mt-4"><InsightsTab part="products" /></TabsContent>
+            </Tabs>
+          </TabsContent>
+          <TabsContent value="spend" className="mt-4">
+            <Tabs defaultValue="expenses">
+              <TabsList className={scrollTabs}>
+                <TabsTrigger value="expenses">المصروفات · Expenses</TabsTrigger>
+                <TabsTrigger value="payroll">المرتبات · Payroll</TabsTrigger>
+              </TabsList>
+              <TabsContent value="expenses" className="mt-4"><ExpensesTab /></TabsContent>
+              <TabsContent value="payroll" className="mt-4"><PayrollTab /></TabsContent>
+            </Tabs>
+          </TabsContent>
+          <TabsContent value="review" className="mt-4">
+            <Tabs defaultValue="alerts">
+              <TabsList className={scrollTabs}>
+                <TabsTrigger value="alerts">التنبيهات والتوقعات · Alerts</TabsTrigger>
+                <TabsTrigger value="audit">مراجعة الحسابات · Audit</TabsTrigger>
+              </TabsList>
+              <TabsContent value="alerts" className="mt-4"><InsightsTab part="alerts" /></TabsContent>
+              <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
+            </Tabs>
+          </TabsContent>
         </Tabs>
       </PeriodProvider>
     </AppShell>

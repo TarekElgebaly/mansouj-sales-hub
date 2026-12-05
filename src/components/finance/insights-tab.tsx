@@ -13,7 +13,7 @@ import { getAlerts, getCashPosition, getForecast, getProductPerformance } from "
 const sev = { high: "destructive", medium: "default", low: "secondary" } as const;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export function InsightsTab() {
+export function InsightsTab({ part = "all" }: { part?: "all" | "alerts" | "products" } = {}) {
   const alerts = useQuery({ queryKey: ["cfo-alerts"], queryFn: () => getAlerts(supabase) });
   const fc = useQuery({ queryKey: ["cfo-forecast"], queryFn: () => getForecast(supabase, 3) });
   const pos = useQuery({ queryKey: ["cfo-cash", "pos"], queryFn: () => getCashPosition(supabase) });
@@ -46,6 +46,7 @@ export function InsightsTab() {
 
   return (
     <div className="space-y-4">
+      {part !== "products" ? <>
       <Card>
         <CardHeader><CardTitle>Alerts · تنبيهات</CardTitle><CardDescription>Computed on demand from recorded data. Read-only.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
@@ -79,6 +80,8 @@ export function InsightsTab() {
         </CardContent>
       </Card>
 
+      </> : null}
+      {part !== "alerts" ? <>
       <Card>
         <CardHeader><CardTitle>Products & inventory · المنتجات والمخزون</CardTitle>
           <CardDescription>Cost = recorded historical cost per sale. Stock value = replacement value (current cost), not purchase cost. Reorder = 60 days of the last-90-day sales pace.</CardDescription></CardHeader>
@@ -103,6 +106,7 @@ export function InsightsTab() {
           </div>
         </CardContent>
       </Card>
+      </> : null}
     </div>
   );
 }
