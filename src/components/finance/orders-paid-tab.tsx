@@ -1,25 +1,36 @@
-// Orders Paid · المحصّل: money collected in the selected period.
-// COD/other = archived in Shopify that day; Kashier = payout day (T+2 business days) net of fees.
+// المحصّل · Collected: money collected in the selected period.
+// COD/other: each Shopify payment on its own date (refunds after payment on their date);
+// Kashier: payout day (T+2 business days) net of fees.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { egp } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { usePeriod } from "./period-filter";
+import { Chip, Empty, Note, Section, Stat } from "./fin-ui";
 
 const db = supabase as any;
+const CHANNELS = [
+  { id: "all", label: "الكل" },
+  { id: "cod", label: "COD" },
+  { id: "kashier", label: "كاشير" },
+  { id: "other", label: "تاني" },
+];
+const STATUS: Record<string, string> = {
+  owner_confirmed: "بتأكيدك",
+  bank_confirmed: "اتأكد من البنك",
+  expected_unconfirmed: "متوقع",
+  reported_missing: "ناقص",
+};
 
 export function OrdersPaidTab() {
   const period = usePeriod();
+  const [channel, setChannel] = useState("all");
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(40);
   const sum = useQuery({
     queryKey: ["collections", period.from, period.to],
     queryFn: async () => {
@@ -40,138 +51,177 @@ export function OrdersPaidTab() {
         .gte("collected_date", period.from)
         .lte("collected_date", period.to)
         .order("collected_date", { ascending: false })
-        .limit(1000);
+        .limit(2000);
       if (error) throw new Error(error.message);
       return data ?? [];
     },
   });
   const S = sum.data as any;
-  const box = (label: string, value: any, note?: string) => (
-    <div className="rounded-md border p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-lg font-semibold">{value == null ? "—" : egp(Number(value))}</div>
-      {note ? <div className="text-[11px] text-muted-foreground mt-1">{note}</div> : null}
-    </div>
+  const list = useMemo(
+    () =>
+      (rows.data ?? []).filter(
+        (r: any) =>
+          (channel === "all" || r.channel === channel) &&
+          (!q || String(r.order_number).includes(q.trim())),
+      ),
+    [rows.data, channel, q],
   );
+
+  const alerts = [
+    Number(S?.kashier?.expected_unconfirmed?.net) > 0 && (
+      <Chip key="u" tone="warn">
+        كاشير متوقع ومش متأكد {egp(Number(S.kashier.expected_unconfirmed.net))} ·{" "}
+        {S.kashier.expected_unconfirmed.orders} أوردر
+      </Chip>
+    ),
+    Number(S?.kashier?.reported_missing?.net) > 0 && (
+      <Chip key="m" tone="bad">
+        كاشير ناقص {egp(Number(S.kashier.reported_missing.net))}
+      </Chip>
+    ),
+    Number(S?.payments?.refunds_paid_out) > 0 && (
+      <Chip key="r">مرتجعات اتدفعت {egp(Number(S.payments.refunds_paid_out))}</Chip>
+    ),
+    Number(S?.payments?.additional_payments_on_earlier_orders) > 0 && (
+      <Chip key="a">
+        {S.payments.additional_payments_on_earlier_orders} دفعة إضافية بعد تعديل أوردر
+      </Chip>
+    ),
+  ].filter(Boolean);
+
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            Orders Paid · الفلوس المحصّلة — {period.from} → {period.to}
-          </CardTitle>
-          <CardDescription>
-            كاشير لحد 5 ديسمبر 2026 محسوب متحصّل بتأكيدك؛ بعد كده بيتأكد بالإيداع المتسجل. كاش/غيره:
-            كل دفعة في يوم تسجيلها في شوبيفاي (الدفعة الإضافية بعد تعديل الأوردر في يومها، والمرتجع
-            المدفوع في يومه بالسالب)؛ الأوردر اللي ملهوش دفعة مسجلة: أول يوم أرشيف. إلغاء الأرشيف أو
-            التعديل مش بيغيّر تاريخ التحصيل الأصلي. كاشير: يوم التحويل (بعد يومين شغل من الأوردر)
-            مهما الأوردر اتسلّم إمتى، بعد خصم 2.2٪ + 14٪ ضريبة و5 ج لكل تحويل.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {box(
-            "الإجمالي المحصّل · Total collected",
-            S?.total_collected,
-            `${S?.orders ?? 0} orders`,
-          )}
-          {box("كاش عند الاستلام · COD", S?.cod?.amount, `${S?.cod?.orders ?? 0} orders`)}
-          {box(
-            "كاشير صافي · Kashier net",
-            S?.kashier?.net_received,
-            `${S?.kashier?.orders ?? 0} orders · paid ${egp(Number(S?.kashier?.paid_by_customers ?? 0))} − fees ${egp(Number(S?.kashier?.fees_incl_vat ?? 0))} − transfers ${egp(Number(S?.kashier?.transfer_fees ?? 0))}`,
-          )}
-          {box("طرق تانية · Other", S?.other?.amount, `${S?.other?.orders ?? 0} orders`)}
-          {box(
-            "كاشير متوقع ومش متأكد · Kashier expected, no deposit recorded",
-            S?.kashier?.expected_unconfirmed?.net,
-            `${S?.kashier?.expected_unconfirmed?.orders ?? 0} orders · not counted above`,
-          )}
-          {box(
-            "متحصّل تاريخي بتأكيدك (من غير تاريخ) · Owner-confirmed historical, undated",
-            S?.historical_owner_confirmed_undated?.amount,
-            `${S?.historical_owner_confirmed_undated?.orders ?? 0} orders · delivered before 5 Dec 2026 · not in period totals`,
-          )}
-          {box(
-            "مرتجعات اتدفعت · Refunds paid out",
-            S?.payments?.refunds_paid_out,
-            `${S?.payments?.additional_payments_on_earlier_orders ?? 0} دفعة إضافية على أوردرات قديمة · additional payments`,
-          )}
-          {box(
-            "كاشير متبلّغ ناقص · Reported missing",
-            S?.kashier?.reported_missing?.net,
-            `${S?.kashier?.reported_missing?.orders ?? 0} orders · not counted above`,
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="pt-4 overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {[
-                  "Collected",
-                  "Order",
-                  "Order date",
-                  "Channel",
-                  "Status",
-                  "Paid",
-                  "Fees",
-                  "Net",
-                ].map((h) => (
-                  <TableHead key={h}>{h}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(rows.data ?? []).map((r: any, i: number) => (
-                <TableRow key={`${r.basis}-${r.order_id}-${i}`}>
-                  <TableCell>{r.collected_date}</TableCell>
-                  <TableCell>
-                    {r.order_number}
-                    {r.basis === "refund" ? (
-                      <Badge variant="destructive" className="ml-1">
-                        مرتجع
-                      </Badge>
-                    ) : r.basis === "archive_no_payment_record" ? (
-                      <Badge variant="secondary" className="ml-1">
-                        يوم الأرشيف
-                      </Badge>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>{r.order_date}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">
-                      {r.channel === "kashier" ? "Kashier" : r.channel === "cod" ? "COD" : "Other"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {(
-                      {
-                        collected: "متحصّل",
-                        owner_confirmed: "متحصّل (تأكيدك)",
-                        owner_confirmed_historical: "متحصّل تاريخي",
-                        bank_confirmed: "متحصّل (بنك)",
-                        expected_unconfirmed: "متوقع",
-                        reported_missing: "ناقص",
-                      } as Record<string, string>
-                    )[r.collection_status] ?? r.collection_status}
-                  </TableCell>
-                  <TableCell>{egp(Number(r.gross))}</TableCell>
-                  <TableCell>{Number(r.fees) ? egp(Number(r.fees)) : "—"}</TableCell>
-                  <TableCell className="font-medium">{egp(Number(r.net))}</TableCell>
-                </TableRow>
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <Stat
+          big
+          label="إجمالي المحصّل · Collected"
+          value={S?.total_collected}
+          tone="good"
+          hint={S ? `${S.orders} أوردر · ${period.from} → ${period.to}` : undefined}
+        />
+        <Stat
+          label="كاش عند الاستلام · COD"
+          value={S?.cod?.amount}
+          hint={S ? `${S.cod.orders} أوردر` : undefined}
+        />
+        <Stat
+          label="كاشير صافي · Kashier"
+          value={S?.kashier?.net_received}
+          hint={S ? `${S.kashier.orders} أوردر · بعد الرسوم` : undefined}
+        />
+        <Stat
+          label="طرق تانية · Other"
+          value={S?.other?.amount}
+          hint={S ? `${S.other.orders} أوردر` : undefined}
+        />
+      </div>
+
+      {alerts.length ? <div className="flex flex-wrap gap-2">{alerts}</div> : null}
+
+      <Section
+        title="الحركات · Collections"
+        subtitle={`${list.length} حركة`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border p-0.5">
+              {CHANNELS.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setChannel(c.id)}
+                  className={cn(
+                    "rounded-md px-3 py-1 text-xs",
+                    channel === c.id
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {c.label}
+                </button>
               ))}
-              {!rows.data?.length ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-muted-foreground">
-                    مفيش تحصيلات في الفترة دي
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            </div>
+            <Input
+              className="h-8 w-32"
+              placeholder="رقم الأوردر"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        }
+      >
+        {!list.length ? (
+          <Empty>مفيش تحصيلات في الفترة دي</Empty>
+        ) : (
+          <div className="divide-y rounded-xl border">
+            {list.slice(0, shown).map((r: any, i: number) => (
+              <div
+                key={`${r.basis}-${r.order_id}-${i}`}
+                className="flex items-center justify-between gap-3 px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    {r.order_number}
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                      {r.channel === "kashier" ? "كاشير" : r.channel === "cod" ? "COD" : "تاني"}
+                    </span>
+                    {r.basis === "refund" ? (
+                      <span className="text-[10px] text-destructive">مرتجع</span>
+                    ) : null}
+                    {STATUS[r.collection_status] ? (
+                      <span className="text-[10px] text-muted-foreground">
+                        {STATUS[r.collection_status]}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {r.collected_date} · أوردر {r.order_date}
+                    {Number(r.fees) ? ` · رسوم ${egp(Number(r.fees))}` : ""}
+                  </div>
+                </div>
+                <div
+                  className={cn(
+                    "shrink-0 text-sm font-semibold tabular-nums",
+                    Number(r.net) < 0 && "text-destructive",
+                  )}
+                >
+                  {egp(Number(r.net))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {list.length > shown ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => setShown(shown + 60)}
+          >
+            عرض المزيد
+          </Button>
+        ) : null}
+      </Section>
+
+      <Note>
+        <p>
+          • كاش عند الاستلام وغيره: كل دفعة بتتحسب في يوم ما اتسجلت في شوبيفاي. لو الأوردر اتعدل
+          واتدفع فرق، الفرق بيتحسب في يومه، والمرتجع المدفوع بيتخصم في يومه.
+        </p>
+        <p>
+          • إلغاء الأرشيف أو تعديل الأوردر مش بيغيّر تاريخ التحصيل الأصلي. الأوردر اللي ملهوش دفعة
+          متسجلة بيتحسب في أول يوم اتأرشف فيه.
+        </p>
+        <p>
+          • كاشير: يوم التحويل (بعد يومين شغل من الأوردر)، بعد خصم 2.2٪ + 14٪ ضريبة و5 ج لكل تحويل.
+          لحد 5 ديسمبر 2026 بتأكيدك، وبعدها بالإيداع المتسجل.
+        </p>
+        {S?.historical_owner_confirmed_undated?.orders ? (
+          <p>
+            • متحصّل تاريخي من غير تاريخ (بتأكيدك):{" "}
+            {egp(Number(S.historical_owner_confirmed_undated.amount))} ·{" "}
+            {S.historical_owner_confirmed_undated.orders} أوردر — مش داخل في إجمالي أي فترة.
+          </p>
+        ) : null}
+      </Note>
     </div>
   );
 }

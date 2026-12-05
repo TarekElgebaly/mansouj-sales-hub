@@ -14,7 +14,7 @@ import { PayrollTab } from "@/components/finance/payroll-tab";
 import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
 import { AuditTab } from "@/components/finance/audit-tab";
 import { SuppliersTab } from "@/components/finance/suppliers-tab";
-import { CashTab } from "@/components/finance/cash-tab";
+import { CashTab, KashierTab, ReconcileTab } from "@/components/finance/cash-tab";
 import { AskCfoTab } from "@/components/finance/ask-cfo-tab";
 import { OverviewTab } from "@/components/finance/overview-tab";
 import { OrdersPaidTab } from "@/components/finance/orders-paid-tab";
@@ -110,14 +110,22 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
           <TabsContent value="cash" className="mt-4">
             <Tabs {...subTabs("cash")}>
               <TabsList className={scrollTabs}>
-                <TabsTrigger value="paid">المحصّل · Orders Paid</TabsTrigger>
-                <TabsTrigger value="cash">الكاش وكاشير · Cash & Kashier</TabsTrigger>
+                <TabsTrigger value="paid">المحصّل</TabsTrigger>
+                <TabsTrigger value="cash">الكاش</TabsTrigger>
+                <TabsTrigger value="kashier">كاشير</TabsTrigger>
+                <TabsTrigger value="reconcile">المطابقة</TabsTrigger>
               </TabsList>
-              <TabsContent value="paid" className="mt-4">
+              <TabsContent value="paid" className="mt-6">
                 <OrdersPaidTab />
               </TabsContent>
-              <TabsContent value="cash" className="mt-4">
+              <TabsContent value="cash" className="mt-6">
                 <CashTab />
+              </TabsContent>
+              <TabsContent value="kashier" className="mt-6">
+                <KashierTab />
+              </TabsContent>
+              <TabsContent value="reconcile" className="mt-6">
+                <ReconcileTab />
               </TabsContent>
             </Tabs>
           </TabsContent>
