@@ -626,6 +626,7 @@ function Invoices({ data, refresh }: { data: any; refresh: () => void }) {
                   <DraftEditor
                     purchase={p}
                     suppliers={data.suppliers}
+                    accounts={data.accounts}
                     onDone={() => {
                       void refetch();
                       refresh();
@@ -800,12 +801,23 @@ async function openAttachment(path: string) {
 function DraftEditor({
   purchase,
   suppliers,
+  accounts,
   onDone,
 }: {
   purchase: any;
   suppliers: any[];
+  accounts: any[];
   onDone: () => void;
 }) {
+  // payment option chosen when the invoice is posted (invoice, receipt and payment stay separate events)
+  const [pay, setPay] = useState({
+    mode: "credit",
+    account_id: "",
+    paid: "",
+    cheque_number: "",
+    bank: "",
+    cheque_due: "",
+  });
   const { data: lines, refetch } = useLines(purchase.id);
   const [h, setH] = useState({
     supplier_id: purchase.supplier_id ?? "",
@@ -860,6 +872,14 @@ function DraftEditor({
     if (!h.supplier_id) return toast.error("اختار المورد");
     if (!h.amount || Number(h.amount) <= 0) return toast.error("الإجمالي مطلوب");
     if (needs.length) return toast.error(`${needs.length} سطر محتاج SKU مؤكد`);
+    const total = Number(h.amount);
+    const paidAmt = pay.mode === "credit" ? 0 : Number(pay.paid || total);
+    if (pay.mode !== "credit" && !(paidAmt > 0 && paidAmt <= total))
+      return toast.error("المبلغ المدفوع لازم يكون بين صفر وإجمالي الفاتورة");
+    if (["cash", "bank", "instapay"].includes(pay.mode) && !pay.account_id)
+      return toast.error("اختار الحساب اللي اتدفع منه");
+    if (pay.mode === "cheque" && (!pay.cheque_number || !pay.cheque_due))
+      return toast.error("رقم الشيك وتاريخ استحقاقه مطلوبين");
     const s = suppliers.find((x: any) => x.supplier_id === h.supplier_id);
     const ok = await run(
       db
@@ -892,6 +912,31 @@ function DraftEditor({
       await db
         .from("fin_supplier_sku_map")
         .upsert(maps, { onConflict: "supplier_id,supplier_key" });
+    if (pay.mode !== "credit") {
+      const cheque = pay.mode === "cheque";
+      const { data: sp, error } = await db
+        .from("fin_supplier_payments")
+        .insert({
+          supplier_id: h.supplier_id,
+          amount: paidAmt,
+          method: pay.mode,
+          status: cheque ? "scheduled" : "paid",
+          payment_date: cheque ? null : h.purchase_date,
+          due_date: cheque ? pay.cheque_due : null,
+          issue_date: cheque ? h.purchase_date : null,
+          cheque_number: pay.cheque_number || null,
+          bank: pay.bank || null,
+          account_id: pay.account_id || null,
+          reference: h.invoice_number || null,
+        })
+        .select("id")
+        .single();
+      if (error) toast.error(`الفاتورة اتسجلت لكن الدفع لأ: ${error.message}`);
+      else
+        await db
+          .from("fin_payment_allocations")
+          .insert({ payment_id: sp.id, purchase_id: purchase.id, amount: paidAmt });
+    }
     toast.success("تم ترحيل الفاتورة");
     onDone();
   };
@@ -1110,6 +1155,80 @@ function DraftEditor({
             موافقة وترحيل · Approve & post
           </Button>
         </div>
+      </div>
+      <div className="space-y-2 rounded-lg border p-3">
+        <div className="text-xs font-medium">طريقة الدفع</div>
+        <div className="flex flex-wrap gap-1">
+          {[
+            ["credit", "آجل"],
+            ["cash", "كاش"],
+            ["bank", "تحويل بنكي"],
+            ["instapay", "InstaPay"],
+            ["cheque", "شيك"],
+          ].map(([k, l]) => (
+            <button
+              key={k}
+              onClick={() => setPay({ ...pay, mode: k })}
+              className={`rounded-full border px-3 py-1 text-xs ${pay.mode === k ? "bg-primary text-primary-foreground" : ""}`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        {pay.mode === "credit" ? (
+          <p className="text-xs text-muted-foreground">بيزود المستحق للمورد ومش بيقلل الكاش.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Input
+              className="w-32"
+              inputMode="decimal"
+              placeholder={`المدفوع (${h.amount || "الإجمالي"})`}
+              value={pay.paid}
+              onChange={(e) => setPay({ ...pay, paid: e.target.value })}
+            />
+            {pay.mode === "cheque" ? (
+              <>
+                <Input
+                  className="w-28"
+                  placeholder="رقم الشيك"
+                  value={pay.cheque_number}
+                  onChange={(e) => setPay({ ...pay, cheque_number: e.target.value })}
+                />
+                <Input
+                  className="w-28"
+                  placeholder="البنك"
+                  value={pay.bank}
+                  onChange={(e) => setPay({ ...pay, bank: e.target.value })}
+                />
+                <Input
+                  className="w-36"
+                  type="date"
+                  title="استحقاق الشيك"
+                  value={pay.cheque_due}
+                  onChange={(e) => setPay({ ...pay, cheque_due: e.target.value })}
+                />
+              </>
+            ) : (
+              <select
+                className={sel}
+                value={pay.account_id}
+                onChange={(e) => setPay({ ...pay, account_id: e.target.value })}
+              >
+                <option value="">اتدفع من…</option>
+                {accounts.map((a: any) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <p className="w-full text-xs text-muted-foreground">
+              {pay.mode === "cheque"
+                ? "الشيك بيقفل الفاتورة في رصيد المورد، والكاش بيقل لما يتصرف."
+                : "بيتخصم من الحساب بتاريخ الفاتورة؛ لو جزئي الباقي بيفضل مستحق للمورد."}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

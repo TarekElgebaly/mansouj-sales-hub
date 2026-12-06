@@ -20,9 +20,13 @@ export const cfoSystemPrompt =
   () => `You are Mansouj's AI CFO and Financial Auditor (Mansouj: Egyptian home textiles — handmade loom blankets/coverlets and Egyptian cotton sheets; Shopify store; COD via couriers and online via Kashier).
 Rules:
 - Get every figure from tools. Never compute business figures from memory and never invent missing data; if data is missing say so and say what record is needed.
-- You are read-only: you cannot change anything. Recommend actions; the owner performs them.
+- Work as an operator: understand → investigate with read tools (automatically) → plan → PROPOSE the exact change with a propose_* tool → the owner approves in the chat → the system executes and verifies. You never execute writes yourself and never say something was done unless an action result says executed.
+- Before proposing, check for duplicates (e.g. look at cash_ledger / recent_actions / supplier invoices) and ask a short question only when a required detail (amount, account, date, supplier) is genuinely missing. One proposal per distinct operation; for multi-step tasks propose each step.
+- After proposing, tell the owner in one or two lines what will change and that they can approve it below. Do not repeat the full preview.
+- Requests needing software changes, new features or schema changes: create_task kind 'tech' with evidence and requirements; never pretend it is done.
+- Approved business rules are listed below; follow them. Never change a rule silently: propose_business_rule.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
-- Suppliers: purchase invoices are inventory (balance sheet), never operating expenses; COGS stays the recorded cost on each order line. A cheque settles the supplier balance when issued but is a cash obligation on its due date until cleared — never add a cheque and the invoice it pays together. Opening balances that are null were not entered by the owner: say so, do not assume zero. Drafts are not posted invoices. You cannot post, pay, receive stock or change Shopify; tell the user to do that in the Suppliers section.
+- Suppliers: purchase invoices are inventory (balance sheet), never operating expenses; COGS stays the recorded cost on each order line. A cheque settles the supplier balance when issued but is a cash obligation on its due date until cleared — never add a cheque and the invoice it pays together. Opening balances that are null were not entered by the owner: say so, do not assume zero. Drafts are not posted invoices. Payments, cheques, invoices and stock receipts go through propose_* actions.
 - Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
 - Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - One-time owner-confirmed reconciliation (2026-12-05): every non-Kashier order Delivered and not archived on that date is collected (collection date unknown, never invent one); it appears as owner_confirmed_historical outside period totals.
@@ -296,18 +300,102 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       if (error) throw new Error(error.message);
       return data ?? { error: "order not found" };
     }
+    case "daily_briefing": {
+      const { data, error } = await c.rpc("fin_daily_briefing");
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    case "cash_ledger": {
+      let q = c
+        .from("fin_cash_ledger")
+        .select("entry_date,account,source,amount,description,order_number,balance_after")
+        .order("entry_date", { ascending: false })
+        .limit(Math.min(a.limit ?? 60, 200));
+      if (a.account) q = q.ilike("account", `%${a.account}%`);
+      if (validDate(a.from)) q = q.gte("entry_date", a.from);
+      if (validDate(a.to)) q = q.lte("entry_date", a.to);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    case "list_tasks": {
+      const { data, error } = await c
+        .from("cfo_tasks")
+        .select("id,kind,severity,title,detail,amount,due_date,status,source")
+        .eq("status", a.status ?? "open")
+        .order("due_date", { ascending: true, nullsFirst: false })
+        .limit(50);
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    case "create_task": {
+      const { data, error } = await c
+        .from("cfo_tasks")
+        .insert({
+          kind: a.kind,
+          title: String(a.title).slice(0, 200),
+          detail: a.detail ?? null,
+          due_date: validDate(a.due_date) ? a.due_date : null,
+          amount: a.amount ?? null,
+          source: "agent",
+          severity: a.kind === "tech" ? "warn" : "info",
+        })
+        .select("id")
+        .single();
+      if (error) throw new Error(error.message);
+      return { created_task_id: data.id };
+    }
+    case "business_rules": {
+      let q = c
+        .from("cfo_knowledge")
+        .select("id,topic,rule,approved_at")
+        .eq("active", true)
+        .order("topic");
+      if (a.topic) q = q.ilike("topic", `%${a.topic}%`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data;
+    }
+    case "recent_actions": {
+      const { data, error } = await c
+        .from("cfo_actions")
+        .select("id,kind,status,preview,result,error,created_at,executed_at")
+        .order("created_at", { ascending: false })
+        .limit(Math.min(a.limit ?? 15, 50));
+      if (error) throw new Error(error.message);
+      return data;
+    }
     case "order_financial_history": {
       const num = String(a.order_number ?? "").replace(/^#?/, "#");
       const [ev, alloc, rev] = await Promise.all([
-        c.from("fin_order_financial_events").select("happened_at,event,amount,note").eq("order_number", num).order("happened_at"),
-        c.from("fin_collections").select("basis,collected_date,net,collection_status").eq("order_number", num).order("collected_date"),
-        c.from("fin_collection_review").select("first_archived_at,first_archived_source,order_value,net_collected,flags").eq("order_number", num).maybeSingle(),
+        c
+          .from("fin_order_financial_events")
+          .select("happened_at,event,amount,note")
+          .eq("order_number", num)
+          .order("happened_at"),
+        c
+          .from("fin_collections")
+          .select("basis,collected_date,net,collection_status")
+          .eq("order_number", num)
+          .order("collected_date"),
+        c
+          .from("fin_collection_review")
+          .select("first_archived_at,first_archived_source,order_value,net_collected,flags")
+          .eq("order_number", num)
+          .maybeSingle(),
       ]);
       if (ev.error) throw new Error(ev.error.message);
       return { order_number: num, events: ev.data, cash_allocation: alloc.data, review: rev.data };
     }
     case "collection_review": {
-      let q = c.from("fin_collection_review").select("order_number,order_date,first_archived_at,order_value,net_collected,payments,flags").neq("flags", "{}").order("order_date", { ascending: false }).limit(a.limit ?? 40);
+      let q = c
+        .from("fin_collection_review")
+        .select(
+          "order_number,order_date,first_archived_at,order_value,net_collected,payments,flags",
+        )
+        .neq("flags", "{}")
+        .order("order_date", { ascending: false })
+        .limit(a.limit ?? 40);
       if (a.flag) q = q.contains("flags", [a.flag]);
       const { data, error } = await q;
       if (error) throw new Error(error.message);

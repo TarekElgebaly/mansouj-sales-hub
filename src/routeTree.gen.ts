@@ -51,6 +51,7 @@ import { Route as ApiCfoReceiptPushRouteImport } from './routes/api/cfo/receipt-
 import { Route as ApiCfoInvoiceFileRouteImport } from './routes/api/cfo/invoice-file'
 import { Route as ApiCfoInvoiceExtractRouteImport } from './routes/api/cfo/invoice-extract'
 import { Route as ApiCfoAgentRouteImport } from './routes/api/cfo/agent'
+import { Route as ApiCfoActionsRouteImport } from './routes/api/cfo/actions'
 import { Route as ApiAuthEnsureSignupProfileRouteImport } from './routes/api/auth/ensure-signup-profile'
 import { Route as ApiWorkflowsWorkflowIdStepsRouteImport } from './routes/api/workflows/$workflowId/steps'
 import { Route as ApiPublicInventoryFlushRefreshQueueRouteImport } from './routes/api/public/inventory/flush-refresh-queue'
@@ -287,6 +288,11 @@ const ApiCfoAgentRoute = ApiCfoAgentRouteImport.update({
   path: '/api/cfo/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCfoActionsRoute = ApiCfoActionsRouteImport.update({
+  id: '/api/cfo/actions',
+  path: '/api/cfo/actions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthEnsureSignupProfileRoute =
   ApiAuthEnsureSignupProfileRouteImport.update({
     id: '/api/auth/ensure-signup-profile',
@@ -350,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/cfo/actions': typeof ApiCfoActionsRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
   '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
@@ -401,6 +408,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/cfo/actions': typeof ApiCfoActionsRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
   '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
@@ -454,6 +462,7 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/cfo/actions': typeof ApiCfoActionsRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
   '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
@@ -507,6 +516,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/cfo/actions'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
     | '/api/cfo/invoice-file'
@@ -558,6 +568,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/cfo/actions'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
     | '/api/cfo/invoice-file'
@@ -610,6 +621,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/cfo/actions'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
     | '/api/cfo/invoice-file'
@@ -653,6 +665,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiAuthEnsureSignupProfileRoute: typeof ApiAuthEnsureSignupProfileRoute
+  ApiCfoActionsRoute: typeof ApiCfoActionsRoute
   ApiCfoAgentRoute: typeof ApiCfoAgentRoute
   ApiCfoInvoiceExtractRoute: typeof ApiCfoInvoiceExtractRoute
   ApiCfoInvoiceFileRoute: typeof ApiCfoInvoiceFileRoute
@@ -987,6 +1000,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCfoAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cfo/actions': {
+      id: '/api/cfo/actions'
+      path: '/api/cfo/actions'
+      fullPath: '/api/cfo/actions'
+      preLoaderRoute: typeof ApiCfoActionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/ensure-signup-profile': {
       id: '/api/auth/ensure-signup-profile'
       path: '/api/auth/ensure-signup-profile'
@@ -1080,6 +1100,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiAuthEnsureSignupProfileRoute: ApiAuthEnsureSignupProfileRoute,
+  ApiCfoActionsRoute: ApiCfoActionsRoute,
   ApiCfoAgentRoute: ApiCfoAgentRoute,
   ApiCfoInvoiceExtractRoute: ApiCfoInvoiceExtractRoute,
   ApiCfoInvoiceFileRoute: ApiCfoInvoiceFileRoute,
