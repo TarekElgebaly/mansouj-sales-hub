@@ -350,7 +350,10 @@ function MovementDialog({
           category: f.category,
           description: f.description || null,
           order_id,
-          status: order_id ? "matched" : "unmatched",
+          status:
+            order_id || !["customer_collection", "courier_settlement", "other"].includes(f.category)
+              ? "matched"
+              : "unmatched",
         }),
         "اتسجلت",
       )
