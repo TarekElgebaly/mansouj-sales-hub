@@ -396,10 +396,10 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
             التحصيل حسب طريقة الدفع · Collections by method
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Kpi
-            ar="كاش عند الاستلام"
-            en="COD (archived)"
+            ar="كاش (صافي الشحن)"
+            en="Cash, net of shipping"
             value={C?.cod?.amount}
             note={C ? `${C.cod.orders} orders` : undefined}
             badge={{ text: "متحصّل", tone: "ok" }}
@@ -435,13 +435,6 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
                 : undefined
             }
             badge={{ text: "تأكيدك", tone: "ok" }}
-            onClick={() => onNavigate("cash", "paid")}
-          />
-          <Kpi
-            ar="طرق تانية"
-            en="Other"
-            value={C?.other?.amount}
-            note={C ? `${C.other.orders} orders` : undefined}
             onClick={() => onNavigate("cash", "paid")}
           />
         </CardContent>

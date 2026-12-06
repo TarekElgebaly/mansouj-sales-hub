@@ -659,6 +659,46 @@ export function KashierTab() {
                         بلّغ ناقص
                       </Button>
                     ) : null}
+                    {past && ["not_recorded", "reported_missing"].includes(k.status) ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          const { data: acc } = await db
+                            .from("fin_accounts")
+                            .select("id")
+                            .eq("receives_collections", true)
+                            .eq("active", true)
+                            .maybeSingle();
+                          if (!acc) return toast.error("مفيش حساب كاش مستلم التحصيل");
+                          if (
+                            await run(
+                              db.from("fin_cash_transactions").insert({
+                                account_id: acc.id,
+                                txn_date: k.payout_date,
+                                amount: Number(k.expected_transfer),
+                                category: "kashier_settlement",
+                                description: `تحويل كاشير ${k.payout_date}`,
+                                counterparty: "Kashier",
+                                source: "manual",
+                                status: "matched",
+                              }),
+                              "اتسجل في الكاش",
+                            )
+                          ) {
+                            if (k.status === "reported_missing")
+                              await db
+                                .from("fin_kashier_issues")
+                                .update({ resolved: true })
+                                .eq("payout_date", k.payout_date);
+                            refresh();
+                          }
+                        }}
+                      >
+                        وصلت للكاش
+                      </Button>
+                    ) : null}
                     {k.status === "reported_missing" ? (
                       <Button
                         size="sm"
@@ -738,7 +778,10 @@ export function KashierTab() {
       <Note>
         <p>• التحويل بعد يومين شغل من الأوردر (الجمعة والسبت والأجازات مش بتتحسب).</p>
         <p>• الرسوم 2.2٪ من المبلغ + 14٪ ضريبة على الرسوم، و5 ج مرة واحدة على تحويل اليوم.</p>
-        <p>• سجّل التحويل الفعلي في حساب كاشير (أو كحركة «تحويل كاشير») عشان يتقارن بالمتوقع.</p>
+        <p>
+          • لما التحويل يوصل دوس «وصلت للكاش»: بيدخل الكاش بالمبلغ المتوقع في يوم التحويل ويتأكد. لو
+          وصل مبلغ مختلف سجّله كحركة «تحويل كاشير» بالمبلغ الفعلي.
+        </p>
       </Note>
     </div>
   );
