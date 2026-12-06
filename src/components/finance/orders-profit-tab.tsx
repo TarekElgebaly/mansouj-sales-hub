@@ -8,9 +8,29 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import { ORDER_STATUSES, egp, fmtDate, fmtDateTime, statusTone } from "@/lib/format";
 import { financeNullable, isCancelledOrder } from "@/lib/order-finance";
 import { cn } from "@/lib/utils";
@@ -68,14 +88,24 @@ type Row = {
   net: number | null;
 };
 
-function Summary({ label, value, accent }: { label: string; value: number | null; accent?: boolean }) {
+function Summary({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: number | null;
+  accent?: boolean;
+}) {
   return (
     <div>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={cn(
-        "font-medium",
-        accent && value !== null ? (value >= 0 ? "text-emerald-600" : "text-red-600") : "",
-      )}>
+      <div
+        className={cn(
+          "font-medium",
+          accent && value !== null ? (value >= 0 ? "text-emerald-600" : "text-red-600") : "",
+        )}
+      >
         {value === null ? <span className="text-muted-foreground">—</span> : egp(value)}
       </div>
     </div>
@@ -117,8 +147,7 @@ function EditableCostRow({
   };
 
   const dirty =
-    canEdit &&
-    (parse(ship) !== (r.shipping ?? 0) || parse(pack) !== (r.packaging ?? 0));
+    canEdit && (parse(ship) !== (r.shipping ?? 0) || parse(pack) !== (r.packaging ?? 0));
 
   const save = async () => {
     const s = parse(ship);
@@ -176,7 +205,7 @@ function EditableCostRow({
       </TableCell>
       <TableCell>
         <Badge variant={statusTone(r.order_status ?? "")}>
-          {cancelled ? "Cancelled" : r.order_status ?? "—"}
+          {cancelled ? "Cancelled" : (r.order_status ?? "—")}
         </Badge>
       </TableCell>
       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
@@ -195,10 +224,12 @@ function EditableCostRow({
           cell(cost)
         )}
       </TableCell>
-      <TableCell className={cn(
-        "text-right font-medium",
-        gross === null ? "" : gross >= 0 ? "text-emerald-600" : "text-red-600",
-      )}>
+      <TableCell
+        className={cn(
+          "text-right font-medium",
+          gross === null ? "" : gross >= 0 ? "text-emerald-600" : "text-red-600",
+        )}
+      >
         {cell(gross)}
       </TableCell>
       <TableCell className="text-right">
@@ -216,10 +247,12 @@ function EditableCostRow({
         )}
       </TableCell>
       <TableCell className="text-right">{cell(r.kashierFees)}</TableCell>
-      <TableCell className={cn(
-        "text-right font-medium",
-        liveNet === null ? "" : liveNet >= 0 ? "text-emerald-600" : "text-red-600",
-      )}>
+      <TableCell
+        className={cn(
+          "text-right font-medium",
+          liveNet === null ? "" : liveNet >= 0 ? "text-emerald-600" : "text-red-600",
+        )}
+      >
         {cell(liveNet)}
       </TableCell>
       {canEdit && (
@@ -244,13 +277,16 @@ const num = (v: unknown): number | null => {
   if (!Number.isFinite(n)) return null;
   return n;
 };
-const cell = (v: number | null) => (v === null ? <span className="text-muted-foreground">—</span> : egp(v));
+const cell = (v: number | null) =>
+  v === null ? <span className="text-muted-foreground">—</span> : egp(v);
 const dash = <span className="text-muted-foreground">—</span>;
 
 function itemLabel(item: any) {
-  return [item.product_name ?? item.product_title, item.variant ?? item.variant_title, item.sku]
-    .filter(Boolean)
-    .join(" · ") || "Unknown item";
+  return (
+    [item.product_name ?? item.product_title, item.variant ?? item.variant_title, item.sku]
+      .filter(Boolean)
+      .join(" · ") || "Unknown item"
+  );
 }
 
 function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boolean }) {
@@ -265,7 +301,9 @@ function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boo
     return <div className="p-4 text-sm text-muted-foreground">Loading line items…</div>;
   }
   if (!data || data.length === 0) {
-    return <div className="p-4 text-sm text-muted-foreground">No line items found for this order.</div>;
+    return (
+      <div className="p-4 text-sm text-muted-foreground">No line items found for this order.</div>
+    );
   }
 
   return (
@@ -291,9 +329,14 @@ function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boo
             const rawUnitCost = num(it.unit_cost);
             const missingUnitCost = !cancelled && (rawUnitCost === null || rawUnitCost <= 0);
             const unitCost = cancelled ? 0 : missingUnitCost ? null : rawUnitCost;
-            const lineTotal = num(it.total_selling_price) ?? (unitPrice === null ? null : unitPrice * qty);
+            const lineTotal =
+              num(it.total_selling_price) ?? (unitPrice === null ? null : unitPrice * qty);
             const lineCost = cancelled ? 0 : unitCost === null ? null : unitCost * qty;
-            const lineProfit = cancelled ? 0 : lineTotal === null || lineCost === null ? null : lineTotal - lineCost;
+            const lineProfit = cancelled
+              ? 0
+              : lineTotal === null || lineCost === null
+                ? null
+                : lineTotal - lineCost;
             const productTitle = it.product_name ?? it.product_title;
             const variantTitle = it.variant ?? it.variant_title;
             const media = productMedia.byItemId.get(it.id);
@@ -303,8 +346,12 @@ function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boo
                   <div className="flex items-center gap-3">
                     <ProductThumb src={media?.imageUrl} alt={productTitle} />
                     <div>
-                      <div className="font-medium">{productTitle || media?.productTitle || dash}</div>
-                      <div className="text-xs text-muted-foreground">{variantTitle || media?.variantTitle || "No variant"}</div>
+                      <div className="font-medium">
+                        {productTitle || media?.productTitle || dash}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {variantTitle || media?.variantTitle || "No variant"}
+                      </div>
                     </div>
                   </div>
                 </TableCell>
@@ -317,12 +364,22 @@ function ExpandedItems({ orderId, cancelled }: { orderId: string; cancelled: boo
                   {missingUnitCost ? <Badge variant="destructive">Missing</Badge> : cell(unitCost)}
                 </TableCell>
                 <TableCell className="text-right">
-                  {missingUnitCost ? <span className="text-muted-foreground">Missing item cost</span> : cell(lineCost)}
+                  {missingUnitCost ? (
+                    <span className="text-muted-foreground">Missing item cost</span>
+                  ) : (
+                    cell(lineCost)
+                  )}
                 </TableCell>
-                <TableCell className={cn(
-                  "text-right font-medium",
-                  lineProfit === null ? "" : lineProfit >= 0 ? "text-emerald-600" : "text-red-600",
-                )}>
+                <TableCell
+                  className={cn(
+                    "text-right font-medium",
+                    lineProfit === null
+                      ? ""
+                      : lineProfit >= 0
+                        ? "text-emerald-600"
+                        : "text-red-600",
+                  )}
+                >
                   {cell(lineProfit)}
                 </TableCell>
               </TableRow>
@@ -343,7 +400,6 @@ export function OrdersProfitTab() {
   const { canFinance, canAdmin } = useUser();
   const canEditCosts = canAdmin || canFinance;
 
-
   const paidOnly = orderStatus === ORDERS_PAID_FILTER;
   const qc = useQueryClient();
   const { data: orders } = useQuery({
@@ -353,20 +409,40 @@ export function OrdersProfitTab() {
         // "Orders Paid": the selected period applies to the Shopify archive
         // date (Cairo days), whatever the Date Scope mode.
         const range = archivedAtRangeUtc(from, to);
-        return (await supabase.from("orders").select("*")
-          .not("shopify_archived_at", "is", null)
-          .gte("shopify_archived_at", range.gte).lt("shopify_archived_at", range.lt)
-          .order("shopify_archived_at", { ascending: false })).data ?? [];
+        return (
+          (
+            await supabase
+              .from("orders")
+              .select("*")
+              .not("shopify_archived_at", "is", null)
+              .gte("shopify_archived_at", range.gte)
+              .lt("shopify_archived_at", range.lt)
+              .order("shopify_archived_at", { ascending: false })
+          ).data ?? []
+        );
       }
       if (scope.mode === "collected_date") {
-        return (await supabase.from("orders").select("*")
-          .not("collected_at", "is", null)
-          .order("collected_at", { ascending: false })).data ?? [];
+        return (
+          (
+            await supabase
+              .from("orders")
+              .select("*")
+              .not("collected_at", "is", null)
+              .order("collected_at", { ascending: false })
+          ).data ?? []
+        );
       }
-      return (await supabase.from("orders").select("*")
-        .gte("order_date", from).lte("order_date", to)
-        .order("order_date", { ascending: false })
-        .order("created_at", { ascending: false })).data ?? [];
+      return (
+        (
+          await supabase
+            .from("orders")
+            .select("*")
+            .gte("order_date", from)
+            .lte("order_date", to)
+            .order("order_date", { ascending: false })
+            .order("created_at", { ascending: false })
+        ).data ?? []
+      );
     },
   });
 
@@ -414,7 +490,12 @@ export function OrdersProfitTab() {
     }
 
     return (orders ?? [])
-      .filter((o) => paidOnly || scope.mode !== "collected_date" || collectedDateInScope(o.collected_at, scope))
+      .filter(
+        (o) =>
+          paidOnly ||
+          scope.mode !== "collected_date" ||
+          collectedDateInScope(o.collected_at, scope),
+      )
       .filter((o) =>
         paidOnly ? isPaidOrder(o) : orderStatus === "all" || o.order_status === orderStatus,
       )
@@ -442,12 +523,19 @@ export function OrdersProfitTab() {
         const hasMissingItemCost = !cancelled && missingCostItems.length > 0;
         const selling = financeNullable(o, "total_selling_price");
         const storedCost = financeNullable(o, "items_cost");
-        const cost = cancelled ? 0 : hasMissingItemCost ? null : orderItems.length ? knownCost : storedCost;
+        const cost = cancelled
+          ? 0
+          : hasMissingItemCost
+            ? null
+            : orderItems.length
+              ? knownCost
+              : storedCost;
         const shipping = financeNullable(o, "shipping_cost");
         const packaging = financeNullable(o, "packaging_cost");
         const kashierFees = calculateKashierFees(o, selling ?? 0);
         const gross = selling === null || cost === null ? null : selling - cost;
-        const net = gross === null ? null : gross - (shipping ?? 0) - (packaging ?? 0) - kashierFees;
+        const net =
+          gross === null ? null : gross - (shipping ?? 0) - (packaging ?? 0) - kashierFees;
         return {
           id: o.id,
           order_number: o.order_number,
@@ -484,10 +572,7 @@ export function OrdersProfitTab() {
     return t;
   }, [rows]);
 
-  const missingCostRows = useMemo(
-    () => rows.filter((row) => row.hasMissingItemCost),
-    [rows],
-  );
+  const missingCostRows = useMemo(() => rows.filter((row) => row.hasMissingItemCost), [rows]);
 
   const toggle = (id: string) => setExpanded((m) => ({ ...m, [id]: !m[id] }));
 
@@ -499,21 +584,33 @@ export function OrdersProfitTab() {
           <div>
             <Label className="text-xs">Status</Label>
             <Select value={orderStatus} onValueChange={setOrderStatus}>
-              <SelectTrigger className="w-44 h-9"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectTrigger className="w-44 h-9">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value={ORDERS_PAID_FILTER}>Orders Paid</SelectItem>
-                {ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                {ORDER_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
           <div>
             <Label className="text-xs">City</Label>
             <Select value={city} onValueChange={setCity}>
-              <SelectTrigger className="w-44 h-9"><SelectValue placeholder="City" /></SelectTrigger>
+              <SelectTrigger className="w-44 h-9">
+                <SelectValue placeholder="City" />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All cities</SelectItem>
-                {cities.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                {cities.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -525,7 +622,8 @@ export function OrdersProfitTab() {
         <CardContent className="p-0">
           {missingCostRows.length > 0 && (
             <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {missingCostRows.length} orders have missing item costs. Gross Profit and Net Profit are hidden for those rows until costs are fixed.
+              {missingCostRows.length} orders have missing item costs. Gross Profit and Net Profit
+              are hidden for those rows until costs are fixed.
             </div>
           )}
           <Table>
@@ -587,7 +685,14 @@ export function OrdersProfitTab() {
                 );
               })}
               {rows.length === 0 && (
-                <TableRow><TableCell colSpan={canEditCosts ? 12 : 11} className="text-center text-muted-foreground py-8">No orders match.</TableCell></TableRow>
+                <TableRow>
+                  <TableCell
+                    colSpan={canEditCosts ? 12 : 11}
+                    className="text-center text-muted-foreground py-8"
+                  >
+                    No orders match.
+                  </TableCell>
+                </TableRow>
               )}
             </TableBody>
             {rows.length > 0 && (
@@ -599,19 +704,27 @@ export function OrdersProfitTab() {
                   <TableCell></TableCell>
                   <TableCell className="text-right font-semibold">{egp(totals.selling)}</TableCell>
                   <TableCell className="text-right font-semibold">{egp(totals.cost)}</TableCell>
-                  <TableCell className={cn(
-                    "text-right font-semibold",
-                    totals.gross >= 0 ? "text-emerald-600" : "text-red-600",
-                  )}>
+                  <TableCell
+                    className={cn(
+                      "text-right font-semibold",
+                      totals.gross >= 0 ? "text-emerald-600" : "text-red-600",
+                    )}
+                  >
                     {egp(totals.gross)}
                   </TableCell>
                   <TableCell className="text-right font-semibold">{egp(totals.shipping)}</TableCell>
-                  <TableCell className="text-right font-semibold">{egp(totals.packaging)}</TableCell>
-                  <TableCell className="text-right font-semibold">{egp(totals.kashierFees)}</TableCell>
-                  <TableCell className={cn(
-                    "text-right font-semibold",
-                    totals.net >= 0 ? "text-emerald-600" : "text-red-600",
-                  )}>
+                  <TableCell className="text-right font-semibold">
+                    {egp(totals.packaging)}
+                  </TableCell>
+                  <TableCell className="text-right font-semibold">
+                    {egp(totals.kashierFees)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "text-right font-semibold",
+                      totals.net >= 0 ? "text-emerald-600" : "text-red-600",
+                    )}
+                  >
                     {egp(totals.net)}
                   </TableCell>
                   {canEditCosts && <TableCell />}
@@ -628,13 +741,19 @@ export function OrdersProfitTab() {
             <>
               <SheetHeader>
                 <SheetTitle>{openOrder.order_number}</SheetTitle>
-                <SheetDescription>{openOrder.customer_full_name} · {fmtDate(openOrder.order_date)}</SheetDescription>
+                <SheetDescription>
+                  {openOrder.customer_full_name} · {fmtDate(openOrder.order_date)}
+                </SheetDescription>
               </SheetHeader>
-              <OrderDetail order={openOrder} items={openItems ?? []} onChanged={() => {
-                qc.invalidateQueries({ queryKey: ["orders-finance"] });
-                qc.invalidateQueries({ queryKey: ["orders"] });
-                qc.invalidateQueries({ queryKey: ["order-items", openId] });
-              }} />
+              <OrderDetail
+                order={openOrder}
+                items={openItems ?? []}
+                onChanged={() => {
+                  qc.invalidateQueries({ queryKey: ["orders-finance"] });
+                  qc.invalidateQueries({ queryKey: ["orders"] });
+                  qc.invalidateQueries({ queryKey: ["order-items", openId] });
+                }}
+              />
             </>
           )}
         </SheetContent>

@@ -69,6 +69,21 @@
             "timeoutMs": 240000
           }
         }
+      },
+      {
+        "id": "node-3",
+        "label": "Finance monitoring checks",
+        "step": {
+          "stepId": "finance-monitor",
+          "description": "Deterministic checks (no AI): supplier cheques due/overdue, Kashier payouts not received, cash shortage vs 7-day obligations, missing costs and other engine alerts, out-of-stock items that sell, unusual expenses, collections needing review, Shopify sync failures. Updates the AI CFO task inbox; never fails the order sync.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 60000
+          }
+        }
       }
     ],
     "edges": [
@@ -80,6 +95,11 @@
       {
         "source": "node-1",
         "target": "node-2",
+        "order": {}
+      },
+      {
+        "source": "node-2",
+        "target": "node-3",
         "order": {}
       }
     ],

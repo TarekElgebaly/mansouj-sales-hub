@@ -70,3 +70,19 @@ export async function runPaymentsBackfill(): Promise<{
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** Deterministic finance monitoring -> AI CFO task inbox (never throws). */
+export async function runFinanceMonitor(): Promise<{
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabaseAdmin as any).rpc("fin_monitor_run");
+    return error ? { ok: false, error: error.message } : { ok: true, result: data };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}

@@ -1,5 +1,6 @@
 import { createWorkflow } from "@lovable.dev/workflows-sdk";
 import {
+  runFinanceMonitor,
   runPaymentsBackfill,
   runPayrollSnapshot,
   runScheduledIncrementalSync,
@@ -34,6 +35,13 @@ export const shopifyOrderSync = createWorkflow({
     meta: {
       title: "Read payment history of archived orders",
       description: `One-time catch-up, up to 300 orders per run: stores Shopify payment transactions and archive/unarchive events for archived orders that were never read, so collections use real payment dates. Does nothing once every order is read; never fails the order sync.`,
+    },
+  });
+  await ctx.step("finance-monitor", () => runFinanceMonitor(), {
+    timeout: 60000,
+    meta: {
+      title: "Finance monitoring checks",
+      description: `Deterministic checks (no AI): supplier cheques due/overdue, Kashier payouts not received, cash shortage vs 7-day obligations, missing costs and other engine alerts, out-of-stock items that sell, unusual expenses, collections needing review, Shopify sync failures. Updates the AI CFO task inbox; never fails the order sync.`,
     },
   });
   return sync;

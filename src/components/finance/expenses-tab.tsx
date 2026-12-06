@@ -6,15 +6,42 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { egp, fmtDate } from "@/lib/format";
 import { Pencil, Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { usePeriod } from "./period-filter";
 
-export const EXPENSE_CATEGORIES = ["Rent", "Electricity", "Advertising", "Software", "Other"] as const;
+export const EXPENSE_CATEGORIES = [
+  "Rent",
+  "Electricity",
+  "Advertising",
+  "Software",
+  "Other",
+] as const;
 type Category = (typeof EXPENSE_CATEGORIES)[number];
 
 type Expense = {
@@ -35,8 +62,11 @@ export function ExpensesTab() {
   const { data: expenses } = useQuery({
     queryKey: ["expenses", from, to],
     queryFn: async () => {
-      const { data } = await (supabase as any).from("expenses").select("*")
-        .gte("expense_date", from).lte("expense_date", to)
+      const { data } = await (supabase as any)
+        .from("expenses")
+        .select("*")
+        .gte("expense_date", from)
+        .lte("expense_date", to)
         .order("expense_date", { ascending: false });
       return (data ?? []) as Expense[];
     },
@@ -50,7 +80,10 @@ export function ExpensesTab() {
       const { error } = await (supabase as any).from("expenses").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("Expense deleted"); qc.invalidateQueries({ queryKey: ["expenses"] }); },
+    onSuccess: () => {
+      toast.success("Expense deleted");
+      qc.invalidateQueries({ queryKey: ["expenses"] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -62,15 +95,26 @@ export function ExpensesTab() {
           <div>
             <Label className="text-xs">Category</Label>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger className="w-44 h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-44 h-9">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All categories</SelectItem>
-                {EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
           <div className="ml-auto">
-            <Button onClick={() => { setEditing(null); setOpen(true); }}>
+            <Button
+              onClick={() => {
+                setEditing(null);
+                setOpen(true);
+              }}
+            >
               <Plus className="h-4 w-4 mr-1" /> Add Expense
             </Button>
           </div>
@@ -97,23 +141,42 @@ export function ExpensesTab() {
                   <TableCell className="text-muted-foreground">{e.description || "—"}</TableCell>
                   <TableCell className="text-right font-medium">{egp(e.amount)}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="icon" onClick={() => { setEditing(e); setOpen(true); }}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        setEditing(e);
+                        setOpen(true);
+                      }}
+                    >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => { if (confirm("Delete this expense?")) del.mutate(e.id); }}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        if (confirm("Delete this expense?")) del.mutate(e.id);
+                      }}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </TableCell>
                 </TableRow>
               ))}
               {rows.length === 0 && (
-                <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">No expenses recorded.</TableCell></TableRow>
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                    No expenses recorded.
+                  </TableCell>
+                </TableRow>
               )}
             </TableBody>
             {rows.length > 0 && (
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={3} className="font-semibold">Total</TableCell>
+                  <TableCell colSpan={3} className="font-semibold">
+                    Total
+                  </TableCell>
                   <TableCell className="text-right font-semibold">{egp(total)}</TableCell>
                   <TableCell />
                 </TableRow>
@@ -123,13 +186,26 @@ export function ExpensesTab() {
         </CardContent>
       </Card>
 
-      <ExpenseDialog open={open} onOpenChange={setOpen} editing={editing} onSaved={() => qc.invalidateQueries({ queryKey: ["expenses"] })} />
+      <ExpenseDialog
+        open={open}
+        onOpenChange={setOpen}
+        editing={editing}
+        onSaved={() => qc.invalidateQueries({ queryKey: ["expenses"] })}
+      />
     </>
   );
 }
 
-function ExpenseDialog({ open, onOpenChange, editing, onSaved }: {
-  open: boolean; onOpenChange: (v: boolean) => void; editing: Expense | null; onSaved: () => void;
+function ExpenseDialog({
+  open,
+  onOpenChange,
+  editing,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  editing: Expense | null;
+  onSaved: () => void;
 }) {
   const [date, setDate] = useState(editing?.expense_date ?? new Date().toISOString().slice(0, 10));
   const [cat, setCat] = useState<Category>(editing?.category ?? "Other");
@@ -143,31 +219,48 @@ function ExpenseDialog({ open, onOpenChange, editing, onSaved }: {
 
   const save = useMutation({
     mutationFn: async () => {
-      const payload = { expense_date: date, category: cat, description: desc || null, amount: Number(amount || 0) };
+      const payload = {
+        expense_date: date,
+        category: cat,
+        description: desc || null,
+        amount: Number(amount || 0),
+      };
       if (editing) {
-        const { error } = await (supabase as any).from("expenses").update(payload).eq("id", editing.id);
+        const { error } = await (supabase as any)
+          .from("expenses")
+          .update(payload)
+          .eq("id", editing.id);
         if (error) throw error;
       } else {
         const { error } = await (supabase as any).from("expenses").insert(payload);
         if (error) throw error;
       }
     },
-    onSuccess: () => { toast.success(editing ? "Expense updated" : "Expense added"); onSaved(); onOpenChange(false); },
+    onSuccess: () => {
+      toast.success(editing ? "Expense updated" : "Expense added");
+      onSaved();
+      onOpenChange(false);
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
   return (
-    <Dialog open={open} onOpenChange={(v) => {
-      onOpenChange(v);
-      if (v) {
-        setDate(editing?.expense_date ?? new Date().toISOString().slice(0, 10));
-        setCat(editing?.category ?? "Other");
-        setDesc(editing?.description ?? "");
-        setAmount(editing ? String(editing.amount) : "");
-      }
-    }}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        onOpenChange(v);
+        if (v) {
+          setDate(editing?.expense_date ?? new Date().toISOString().slice(0, 10));
+          setCat(editing?.category ?? "Other");
+          setDesc(editing?.description ?? "");
+          setAmount(editing ? String(editing.amount) : "");
+        }
+      }}
+    >
       <DialogContent>
-        <DialogHeader><DialogTitle>{editing ? "Edit Expense" : "Add Expense"}</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{editing ? "Edit Expense" : "Add Expense"}</DialogTitle>
+        </DialogHeader>
         <div className="space-y-3">
           <div>
             <Label>Date</Label>
@@ -176,9 +269,15 @@ function ExpenseDialog({ open, onOpenChange, editing, onSaved }: {
           <div>
             <Label>Category</Label>
             <Select value={cat} onValueChange={(v) => setCat(v as Category)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
-                {EXPENSE_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -188,12 +287,21 @@ function ExpenseDialog({ open, onOpenChange, editing, onSaved }: {
           </div>
           <div>
             <Label>Amount (EGP)</Label>
-            <Input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Input
+              type="number"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || !amount}>Save</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending || !amount}>
+            Save
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -82,6 +82,11 @@ export function OrdersPaidTab() {
     Number(S?.payments?.refunds_paid_out) > 0 && (
       <Chip key="r">مرتجعات اتدفعت {egp(Number(S.payments.refunds_paid_out))}</Chip>
     ),
+    Number(S?.cod_orders_without_shipping_cost) > 0 && (
+      <Chip key="s" tone="warn">
+        {S.cod_orders_without_shipping_cost} أوردر COD من غير مصاريف شحن مسجلة
+      </Chip>
+    ),
     Number(S?.payments?.additional_payments_on_earlier_orders) > 0 && (
       <Chip key="a">
         {S.payments.additional_payments_on_earlier_orders} دفعة إضافية بعد تعديل أوردر
@@ -94,23 +99,32 @@ export function OrdersPaidTab() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat
           big
-          label="إجمالي المحصّل · Collected"
+          label="صافي المحصّل · Net collected"
           value={S?.total_collected}
           tone="good"
           hint={S ? `${S.orders} أوردر · ${period.from} → ${period.to}` : undefined}
         />
+        <Stat label="إجمالي اللي اتدفع · Gross" value={S?.gross_collected} />
         <Stat
-          label="كاش عند الاستلام · COD"
+          label="مصاريف شحن اتخصمت"
+          value={S?.shipping_deducted}
+          hint="المسجلة على كل أوردر COD"
+        />
+        <Stat label="رسوم كاشير" value={S?.kashier_fees} hint="2.2٪ + ضريبة + 5 ج/تحويل" />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <Stat
+          label="COD صافي"
           value={S?.cod?.amount}
           hint={S ? `${S.cod.orders} أوردر` : undefined}
         />
         <Stat
-          label="كاشير صافي · Kashier"
+          label="كاشير صافي"
           value={S?.kashier?.net_received}
-          hint={S ? `${S.kashier.orders} أوردر · بعد الرسوم` : undefined}
+          hint={S ? `${S.kashier.orders} أوردر` : undefined}
         />
         <Stat
-          label="طرق تانية · Other"
+          label="طرق تانية"
           value={S?.other?.amount}
           hint={S ? `${S.other.orders} أوردر` : undefined}
         />
@@ -174,7 +188,9 @@ export function OrdersPaidTab() {
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {r.collected_date} · أوردر {r.order_date}
-                    {Number(r.fees) ? ` · رسوم ${egp(Number(r.fees))}` : ""}
+                    {Number(r.gross) !== Number(r.net) ? ` · إجمالي ${egp(Number(r.gross))}` : ""}
+                    {Number(r.shipping) ? ` − شحن ${egp(Number(r.shipping))}` : ""}
+                    {Number(r.fees) ? ` − رسوم ${egp(Number(r.fees))}` : ""}
                   </div>
                 </div>
                 <div

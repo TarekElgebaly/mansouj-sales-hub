@@ -39,7 +39,13 @@ const CATS: Record<string, string> = {
   refund_payout: "مرتجع لعميل",
   owner: "صاحب الشغل",
   transfer: "تحويل بين حسابات",
+  shipping: "مصاريف شحن",
   other: "أخرى",
+};
+const SRC: Record<string, string> = {
+  opening: "رصيد افتتاحي",
+  order_collection: "تحصيل COD",
+  order_refund: "مرتجع لعميل",
 };
 const KINDS: Record<string, string> = {
   bank: "بنك",
@@ -92,6 +98,19 @@ export function CashTab() {
           .limit(60)
       ).data ?? [],
   });
+  const ledger = useQuery({
+    queryKey: ["cfo-cash", "ledger"],
+    queryFn: async () =>
+      (
+        await db
+          .from("fin_cash_ledger")
+          .select("*")
+          .order("entry_date", { ascending: false })
+          .order("seq", { ascending: false })
+          .limit(300)
+      ).data ?? [],
+  });
+  const [shown, setShown] = useState(20);
   const [dlg, setDlg] = useState<null | "movement" | "account">(null);
   const P = pos.data as any;
   const accs = (P?.accounts ?? []) as any[];
@@ -170,43 +189,59 @@ export function CashTab() {
       </Section>
 
       <Section
-        title="آخر الحركات · Movements"
-        subtitle="الفلوس اللي دخلت أو خرجت من الحسابات"
+        title="دفتر الكاش · Ledger"
+        subtitle="كل حركة ومصدرها والرصيد بعدها — تحصيل COD بيدخل لوحده (صافي الشحن)"
         action={
           <Button size="sm" onClick={() => setDlg("movement")}>
             + حركة
           </Button>
         }
       >
-        {!(txns.data ?? []).length ? (
-          <Empty>مفيش حركات متسجلة</Empty>
+        {!(ledger.data ?? []).length ? (
+          <Empty>مفيش حركات</Empty>
         ) : (
           <div className="divide-y rounded-xl border">
-            {(txns.data ?? []).slice(0, 15).map((t: any) => (
-              <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            {(ledger.data ?? []).slice(0, shown).map((t: any, i: number) => (
+              <div
+                key={`${t.ref}-${i}`}
+                className="flex items-center justify-between gap-3 px-4 py-3"
+              >
                 <div className="min-w-0">
                   <div className="truncate text-sm">
-                    {t.counterparty || t.description || CATS[t.category] || t.category}
+                    {t.description || SRC[t.source] || t.source}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {t.txn_date} · {CATS[t.category] ?? t.category} · {t.fin_accounts?.name}
-                    {t.orders?.order_number ? ` · ${t.orders.order_number}` : ""}
-                    {t.status === "unmatched" ? " · محتاجة مطابقة" : ""}
+                    {t.entry_date} · {SRC[t.source] ?? CATS[t.source] ?? t.source} · {t.account}
                   </div>
                 </div>
-                <div
-                  className={cn(
-                    "shrink-0 text-sm font-semibold tabular-nums",
-                    Number(t.amount) < 0 ? "text-destructive" : "text-emerald-600",
-                  )}
-                >
-                  {Number(t.amount) > 0 ? "+" : ""}
-                  {egp(Number(t.amount))}
+                <div className="shrink-0 text-end">
+                  <div
+                    className={cn(
+                      "text-sm font-semibold tabular-nums",
+                      Number(t.amount) < 0 ? "text-destructive" : "text-emerald-600",
+                    )}
+                  >
+                    {Number(t.amount) > 0 ? "+" : ""}
+                    {egp(Number(t.amount))}
+                  </div>
+                  <div className="text-[11px] tabular-nums text-muted-foreground">
+                    رصيد {egp(Number(t.balance_after))}
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         )}
+        {(ledger.data ?? []).length > shown ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => setShown(shown + 40)}
+          >
+            عرض المزيد
+          </Button>
+        ) : null}
       </Section>
 
       <Section
@@ -253,8 +288,13 @@ export function CashTab() {
 
       <Note>
         <p>
-          • الكاش المتاح = الرصيد الافتتاحي لكل حساب + الحركات المتسجلة عليه بعد تاريخه. الأوردرات
-          المحصّلة مش بتدخل الحساب لوحدها.
+          • الكاش المتاح = الرصيد الافتتاحي بتاريخه + تحصيل COD بعد التاريخ ده (صافي الشحن، بيدخل
+          لوحده في حساب التحصيل) + كل الحركات المتسجلة: مصروفات اتدفعت، دفعات موردين، شيكات اتصرفت،
+          مرتبات، مرتجعات، تحويلات.
+        </p>
+        <p>
+          • تحصيل يوم الرصيد الافتتاحي أو قبله محسوب جواه، والتحصيل التاريخي اللي من غير تاريخ مش
+          بيدخل أي رصيد. كاشير بيدخل بالإيداع المتسجل بس.
         </p>
         <p>• متوقع من شركات الشحن = أوردرات كاش عند الاستلام اتشحنت ولسه متأرشفتش.</p>
         <p>• فواتير الموردين والشيكات من تبويب «الموردين».</p>
