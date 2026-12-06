@@ -70,6 +70,226 @@ export type Database = {
         }
         Relationships: []
       }
+      cfo_actions: {
+        Row: {
+          after: Json | null
+          before: Json | null
+          conversation_id: string | null
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          dedupe_key: string | null
+          error: string | null
+          executed_at: string | null
+          id: string
+          kind: string
+          params: NonNullable<Json>
+          preview: Json | null
+          result: Json | null
+          reversal_of: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          after?: Json | null
+          before?: Json | null
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          dedupe_key?: string | null
+          error?: string | null
+          executed_at?: string | null
+          id?: string
+          kind: string
+          params: NonNullable<Json>
+          preview?: Json | null
+          result?: Json | null
+          reversal_of?: string | null
+          status?: string
+        }
+        Update: {
+          after?: Json | null
+          before?: Json | null
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          dedupe_key?: string | null
+          error?: string | null
+          executed_at?: string | null
+          id?: string
+          kind?: string
+          params?: NonNullable<Json>
+          preview?: Json | null
+          result?: Json | null
+          reversal_of?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cfo_actions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "cfo_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cfo_actions_reversal_of_fkey"
+            columns: ["reversal_of"]
+            isOneToOne: false
+            referencedRelation: "cfo_actions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cfo_conversations: {
+        Row: {
+          created_at: string
+          id: string
+          title: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          title?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          title?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      cfo_knowledge: {
+        Row: {
+          active: boolean
+          approved_at: string
+          approved_by: string | null
+          id: string
+          rule: string
+          source: string | null
+          topic: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          approved_at?: string
+          approved_by?: string | null
+          id?: string
+          rule: string
+          source?: string | null
+          topic: string
+        }
+        Update: {
+          active?: boolean
+          approved_at?: string
+          approved_by?: string | null
+          id?: string
+          rule?: string
+          source?: string | null
+          topic?: string
+        }
+        Relationships: []
+      }
+      cfo_messages: {
+        Row: {
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          meta: Json | null
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          meta?: Json | null
+          role: string
+        }
+        Update: {
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          meta?: Json | null
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cfo_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "cfo_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cfo_tasks: {
+        Row: {
+          amount: number | null
+          created_at: string
+          created_by: string | null
+          dedupe_key: string | null
+          detail: string | null
+          due_date: string | null
+          id: string
+          kind: string
+          last_seen_at: string
+          link: string | null
+          severity: string
+          source: string
+          status: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          dedupe_key?: string | null
+          detail?: string | null
+          due_date?: string | null
+          id?: string
+          kind: string
+          last_seen_at?: string
+          link?: string | null
+          severity?: string
+          source?: string
+          status?: string
+          title: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          dedupe_key?: string | null
+          detail?: string | null
+          due_date?: string | null
+          id?: string
+          kind?: string
+          last_seen_at?: string
+          link?: string | null
+          severity?: string
+          source?: string
+          status?: string
+          title?: string
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           area: string | null
@@ -154,61 +374,81 @@ export type Database = {
         Row: {
           amount: number
           category: string
+          cfo_action_id: string | null
           created_at: string
           description: string | null
           expense_date: string
           id: string
+          paid_from_account_id: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           amount?: number
           category: string
+          cfo_action_id?: string | null
           created_at?: string
           description?: string | null
           expense_date?: string
           id?: string
+          paid_from_account_id?: string | null
           updated_at?: string
         }
         Update: {
           amount?: number
           category?: string
+          cfo_action_id?: string | null
           created_at?: string
           description?: string | null
           expense_date?: string
           id?: string
+          paid_from_account_id?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "expenses_paid_from_account_id_fkey"
+            columns: ["paid_from_account_id"]
+            isOneToOne: false
+            referencedRelation: "fin_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fin_accounts: {
         Row: {
           active: boolean
+          collections_from: string | null
           created_at: string
           id: string
           kind: string
           name: string
           opening_balance: number | null
           opening_date: string | null
+          receives_collections: boolean
         }
         ComputedFields: never
         Insert: {
           active?: boolean
+          collections_from?: string | null
           created_at?: string
           id?: string
           kind: string
           name: string
           opening_balance?: number | null
           opening_date?: string | null
+          receives_collections?: boolean
         }
         Update: {
           active?: boolean
+          collections_from?: string | null
           created_at?: string
           id?: string
           kind?: string
           name?: string
           opening_balance?: number | null
           opening_date?: string | null
+          receives_collections?: boolean
         }
         Relationships: []
       }
@@ -217,10 +457,12 @@ export type Database = {
           account_id: string
           amount: number
           category: string
+          cfo_action_id: string | null
           counterparty: string | null
           created_at: string
           created_by: string | null
           description: string | null
+          expense_id: string | null
           external_ref: string | null
           id: string
           import_batch: string | null
@@ -236,10 +478,12 @@ export type Database = {
           account_id: string
           amount: number
           category?: string
+          cfo_action_id?: string | null
           counterparty?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
+          expense_id?: string | null
           external_ref?: string | null
           id?: string
           import_batch?: string | null
@@ -254,10 +498,12 @@ export type Database = {
           account_id?: string
           amount?: number
           category?: string
+          cfo_action_id?: string | null
           counterparty?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
+          expense_id?: string | null
           external_ref?: string | null
           id?: string
           import_batch?: string | null
@@ -667,6 +913,7 @@ export type Database = {
         Row: {
           amount: number
           attachment_path: string | null
+          cfo_action_id: string | null
           created_at: string
           created_by: string | null
           description: string | null
@@ -690,6 +937,7 @@ export type Database = {
         Insert: {
           amount: number
           attachment_path?: string | null
+          cfo_action_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -712,6 +960,7 @@ export type Database = {
         Update: {
           amount?: number
           attachment_path?: string | null
+          cfo_action_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -815,6 +1064,7 @@ export type Database = {
           account_id: string | null
           amount: number
           bank: string | null
+          cfo_action_id: string | null
           cheque_number: string | null
           created_at: string
           created_by: string | null
@@ -833,6 +1083,7 @@ export type Database = {
           account_id?: string | null
           amount: number
           bank?: string | null
+          cfo_action_id?: string | null
           cheque_number?: string | null
           created_at?: string
           created_by?: string | null
@@ -850,6 +1101,7 @@ export type Database = {
           account_id?: string | null
           amount?: number
           bank?: string | null
+          cfo_action_id?: string | null
           cheque_number?: string | null
           created_at?: string
           created_by?: string | null
@@ -2441,6 +2693,23 @@ export type Database = {
       }
     }
     Views: {
+      fin_cash_ledger: {
+        Row: {
+          account: string | null
+          account_id: string | null
+          amount: number | null
+          balance_after: number | null
+          description: string | null
+          entry_date: string | null
+          order_id: string | null
+          order_number: string | null
+          ref: string | null
+          seq: number | null
+          source: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_collected_payments: {
         Row: {
           amount: number | null
@@ -2511,6 +2780,7 @@ export type Database = {
           order_date: string | null
           order_id: string | null
           order_number: string | null
+          shipping: number | null
         }
         ComputedFields: never
         Relationships: []
@@ -2848,6 +3118,7 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
+      fin_daily_briefing: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_data_quality: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_delivered_sales: {
         Args: { p_from: string; p_to: string }
@@ -2858,6 +3129,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      fin_monitor_run: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_net_sales: { Args: { p_from: string; p_to: string }; Returns: number }
       fin_payroll_month: {
         Args: { p_month: string }
