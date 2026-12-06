@@ -1,5 +1,5 @@
 // المحصّل · Collected: money collected in the selected period.
-// COD/other: each Shopify payment on its own date (refunds after payment on their date);
+// Cash (every non-Kashier order): each Shopify payment on its own date (refunds after payment on their date);
 // Kashier: payout day (T+2 business days) net of fees.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo, useState } from "react";
@@ -15,9 +15,8 @@ import { Chip, Empty, Note, Section, Stat } from "./fin-ui";
 const db = supabase as any;
 const CHANNELS = [
   { id: "all", label: "الكل" },
-  { id: "cod", label: "COD" },
+  { id: "cod", label: "كاش" },
   { id: "kashier", label: "كاشير" },
-  { id: "other", label: "تاني" },
 ];
 const STATUS: Record<string, string> = {
   owner_confirmed: "بتأكيدك",
@@ -84,7 +83,7 @@ export function OrdersPaidTab() {
     ),
     Number(S?.cod_orders_without_shipping_cost) > 0 && (
       <Chip key="s" tone="warn">
-        {S.cod_orders_without_shipping_cost} أوردر COD من غير مصاريف شحن مسجلة
+        {S.cod_orders_without_shipping_cost} أوردر كاش من غير مصاريف شحن مسجلة
       </Chip>
     ),
     Number(S?.payments?.additional_payments_on_earlier_orders) > 0 && (
@@ -108,25 +107,20 @@ export function OrdersPaidTab() {
         <Stat
           label="مصاريف شحن اتخصمت"
           value={S?.shipping_deducted}
-          hint="المسجلة على كل أوردر COD"
+          hint="المسجلة على كل أوردر كاش"
         />
         <Stat label="رسوم كاشير" value={S?.kashier_fees} hint="2.2٪ + ضريبة + 5 ج/تحويل" />
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Stat
-          label="COD صافي"
+          label="كاش صافي"
           value={S?.cod?.amount}
-          hint={S ? `${S.cod.orders} أوردر` : undefined}
+          hint={S ? `${S.cod.orders} أوردر · بعد الشحن` : undefined}
         />
         <Stat
           label="كاشير صافي"
           value={S?.kashier?.net_received}
-          hint={S ? `${S.kashier.orders} أوردر` : undefined}
-        />
-        <Stat
-          label="طرق تانية"
-          value={S?.other?.amount}
-          hint={S ? `${S.other.orders} أوردر` : undefined}
+          hint={S ? `${S.kashier.orders} أوردر · بعد الرسوم` : undefined}
         />
       </div>
 
@@ -175,7 +169,7 @@ export function OrdersPaidTab() {
                   <div className="flex items-center gap-2 text-sm font-medium">
                     {r.order_number}
                     <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
-                      {r.channel === "kashier" ? "كاشير" : r.channel === "cod" ? "COD" : "تاني"}
+                      {r.channel === "kashier" ? "كاشير" : "كاش"}
                     </span>
                     {r.basis === "refund" ? (
                       <span className="text-[10px] text-destructive">مرتجع</span>
