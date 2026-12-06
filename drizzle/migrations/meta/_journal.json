@@ -141,6 +141,13 @@
       "when": 1796589554997,
       "tag": "0019_cash_ledger_cfo_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796592391419,
+      "tag": "0020_non_kashier_is_cash",
+      "breakpoints": true
     }
   ]
 }
