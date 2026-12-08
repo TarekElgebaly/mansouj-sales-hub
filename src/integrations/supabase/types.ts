@@ -70,6 +70,359 @@ export type Database = {
         }
         Relationships: []
       }
+      bosta_cost_updates: {
+        Row: {
+          actual_cost: number | null
+          applied_to_order: boolean
+          bosta_reference: string | null
+          created_at: string
+          id: number
+          note: string | null
+          order_id: string
+          previous_cost: number | null
+          return_charge: number | null
+          shipment_id: string
+          source: string | null
+          total_cost: number | null
+          trigger: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_cost?: number | null
+          applied_to_order: boolean
+          bosta_reference?: string | null
+          created_at?: string
+          id?: number
+          note?: string | null
+          order_id: string
+          previous_cost?: number | null
+          return_charge?: number | null
+          shipment_id: string
+          source?: string | null
+          total_cost?: number | null
+          trigger: string
+        }
+        Update: {
+          actual_cost?: number | null
+          applied_to_order?: boolean
+          bosta_reference?: string | null
+          created_at?: string
+          id?: number
+          note?: string | null
+          order_id?: string
+          previous_cost?: number | null
+          return_charge?: number | null
+          shipment_id?: string
+          source?: string | null
+          total_cost?: number | null
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bosta_cost_updates_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bosta_events: {
+        Row: {
+          bosta_delivery_id: string | null
+          dedupe_key: string
+          event_at: string | null
+          exception_code: number | null
+          id: number
+          payload: Json | null
+          received_at: string
+          shipment_id: string | null
+          source: string
+          state: number | null
+          tracking_number: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bosta_delivery_id?: string | null
+          dedupe_key: string
+          event_at?: string | null
+          exception_code?: number | null
+          id?: number
+          payload?: Json | null
+          received_at?: string
+          shipment_id?: string | null
+          source?: string
+          state?: number | null
+          tracking_number?: string | null
+        }
+        Update: {
+          bosta_delivery_id?: string | null
+          dedupe_key?: string
+          event_at?: string | null
+          exception_code?: number | null
+          id?: number
+          payload?: Json | null
+          received_at?: string
+          shipment_id?: string | null
+          source?: string
+          state?: number | null
+          tracking_number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bosta_events_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bosta_location_map: {
+        Row: {
+          created_at: string
+          district_id: string
+          match_key: string
+          set_by: string | null
+          set_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          district_id: string
+          match_key: string
+          set_by?: string | null
+          set_by_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          district_id?: string
+          match_key?: string
+          set_by?: string | null
+          set_by_name?: string | null
+        }
+        Relationships: []
+      }
+      bosta_locations: {
+        Row: {
+          city_id: string
+          city_name: string
+          city_name_ar: string | null
+          district_id: string
+          district_name: string | null
+          district_name_ar: string | null
+          drop_off: boolean | null
+          refreshed_at: string
+          zone_id: string | null
+          zone_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          city_id: string
+          city_name: string
+          city_name_ar?: string | null
+          district_id: string
+          district_name?: string | null
+          district_name_ar?: string | null
+          drop_off?: boolean | null
+          refreshed_at?: string
+          zone_id?: string | null
+          zone_name?: string | null
+        }
+        Update: {
+          city_id?: string
+          city_name?: string
+          city_name_ar?: string | null
+          district_id?: string
+          district_name?: string | null
+          district_name_ar?: string | null
+          drop_off?: boolean | null
+          refreshed_at?: string
+          zone_id?: string | null
+          zone_name?: string | null
+        }
+        Relationships: []
+      }
+      bosta_settings: {
+        Row: {
+          cost_fields: string[]
+          id: boolean
+          locations_refreshed_at: string | null
+          package_type: string
+          probe: Json | null
+          probe_at: string | null
+          return_fields: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cost_fields?: string[]
+          id?: boolean
+          locations_refreshed_at?: string | null
+          package_type?: string
+          probe?: Json | null
+          probe_at?: string | null
+          return_fields?: string[]
+          updated_at?: string
+        }
+        Update: {
+          cost_fields?: string[]
+          id?: boolean
+          locations_refreshed_at?: string | null
+          package_type?: string
+          probe?: Json | null
+          probe_at?: string | null
+          return_fields?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bosta_shipments: {
+        Row: {
+          actual_shipping_cost: number | null
+          bosta_delivery_id: string | null
+          business_reference: string | null
+          cod_amount: number | null
+          cost_attempts: number
+          cost_checked_at: string | null
+          cost_source: string | null
+          cost_status: string
+          cost_trigger: string | null
+          cost_verified_at: string | null
+          created_at: string
+          created_in_bosta_at: string | null
+          delivered_at: string | null
+          error: string | null
+          id: string
+          last_exception_code: number | null
+          last_state: number | null
+          last_state_at: string | null
+          order_id: string
+          previous_shipping_cost: number | null
+          refused_at: string | null
+          request: Json | null
+          response: Json | null
+          return_charge: number | null
+          returned_at: string | null
+          status: string
+          submitted_at: string
+          submitted_by: string | null
+          submitted_by_name: string | null
+          tracking_number: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_shipping_cost?: number | null
+          bosta_delivery_id?: string | null
+          business_reference?: string | null
+          cod_amount?: number | null
+          cost_attempts?: number
+          cost_checked_at?: string | null
+          cost_source?: string | null
+          cost_status?: string
+          cost_trigger?: string | null
+          cost_verified_at?: string | null
+          created_at?: string
+          created_in_bosta_at?: string | null
+          delivered_at?: string | null
+          error?: string | null
+          id?: string
+          last_exception_code?: number | null
+          last_state?: number | null
+          last_state_at?: string | null
+          order_id: string
+          previous_shipping_cost?: number | null
+          refused_at?: string | null
+          request?: Json | null
+          response?: Json | null
+          return_charge?: number | null
+          returned_at?: string | null
+          status?: string
+          submitted_at?: string
+          submitted_by?: string | null
+          submitted_by_name?: string | null
+          tracking_number?: string | null
+          updated_at?: string
+        }
+        Update: {
+          actual_shipping_cost?: number | null
+          bosta_delivery_id?: string | null
+          business_reference?: string | null
+          cod_amount?: number | null
+          cost_attempts?: number
+          cost_checked_at?: string | null
+          cost_source?: string | null
+          cost_status?: string
+          cost_trigger?: string | null
+          cost_verified_at?: string | null
+          created_at?: string
+          created_in_bosta_at?: string | null
+          delivered_at?: string | null
+          error?: string | null
+          id?: string
+          last_exception_code?: number | null
+          last_state?: number | null
+          last_state_at?: string | null
+          order_id?: string
+          previous_shipping_cost?: number | null
+          refused_at?: string | null
+          request?: Json | null
+          response?: Json | null
+          return_charge?: number | null
+          returned_at?: string | null
+          status?: string
+          submitted_at?: string
+          submitted_by?: string | null
+          submitted_by_name?: string | null
+          tracking_number?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bosta_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cfo_actions: {
         Row: {
           affected: Json | null
@@ -755,6 +1108,13 @@ export type Database = {
             foreignKeyName: "fin_cash_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -829,6 +1189,13 @@ export type Database = {
           order_status_at_confirmation?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_historical_collected_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "fin_historical_collected_order_id_fkey"
             columns: ["order_id"]
@@ -1273,6 +1640,151 @@ export type Database = {
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_shipping_loss_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          entry_date: string
+          id: string
+          note: string | null
+          order_id: string
+          source: string
+          target_total: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          entry_date?: string
+          id?: string
+          note?: string | null
+          order_id: string
+          source: string
+          target_total: number
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          entry_date?: string
+          id?: string
+          note?: string | null
+          order_id?: string
+          source?: string
+          target_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_shipping_loss_settlements: {
+        Row: {
+          created_at: string
+          note: string | null
+          order_id: string
+          settled_by: string | null
+          settled_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          note?: string | null
+          order_id: string
+          settled_by?: string | null
+          settled_on: string
+        }
+        Update: {
+          created_at?: string
+          note?: string | null
+          order_id?: string
+          settled_by?: string | null
+          settled_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_shipping_loss_settlements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_settlements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_settlements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_settlements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_settlements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_settlements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -1751,6 +2263,13 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -1808,6 +2327,13 @@ export type Database = {
           source?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_archive_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_archive_events_order_id_fkey"
             columns: ["order_id"]
@@ -1924,6 +2450,13 @@ export type Database = {
             foreignKeyName: "order_cancellations_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -1996,6 +2529,13 @@ export type Database = {
           user_name?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "order_contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_contact_attempts_order_id_fkey"
             columns: ["order_id"]
@@ -2127,6 +2667,13 @@ export type Database = {
             foreignKeyName: "order_followups_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_followups_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -2208,6 +2755,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
+            columns: ["matched_order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_intake_logs_matched_order_id_fkey"
             columns: ["matched_order_id"]
@@ -2339,6 +2893,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -2396,6 +2957,13 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_notes_order_id_fkey"
             columns: ["order_id"]
@@ -2466,6 +3034,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_ops_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_ops_order_id_fkey"
             columns: ["order_id"]
@@ -2611,6 +3186,13 @@ export type Database = {
             foreignKeyName: "order_payment_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -2708,6 +3290,13 @@ export type Database = {
             foreignKeyName: "order_refunds_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
@@ -2793,15 +3382,15 @@ export type Database = {
             foreignKeyName: "order_returns_cancellation_id_fkey"
             columns: ["cancellation_id"]
             isOneToOne: false
-            referencedRelation: "fin_cancellation_shipping_losses"
+            referencedRelation: "order_cancellations"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "order_returns_cancellation_id_fkey"
-            columns: ["cancellation_id"]
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
             isOneToOne: false
-            referencedRelation: "order_cancellations"
-            referencedColumns: ["id"]
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
           },
           {
             foreignKeyName: "order_returns_order_id_fkey"
@@ -3587,46 +4176,74 @@ export type Database = {
           reason: string | null
           return_charge: number | null
           shipping_charge: number | null
+          source: string | null
           total_loss: number | null
         }
         ComputedFields: never
         Relationships: [
           {
-            foreignKeyName: "order_cancellations_order_id_fkey"
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_collection_review"
             referencedColumns: ["order_id"]
           },
           {
-            foreignKeyName: "order_cancellations_order_id_fkey"
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_kashier_orders"
             referencedColumns: ["order_id"]
           },
           {
-            foreignKeyName: "order_cancellations_order_id_fkey"
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
             referencedColumns: ["order_id"]
           },
           {
-            foreignKeyName: "order_cancellations_order_id_fkey"
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "order_ops_queue"
             referencedColumns: ["order_id"]
           },
           {
-            foreignKeyName: "order_cancellations_order_id_fkey"
+            foreignKeyName: "fin_shipping_loss_entries_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
+      }
+      fin_cancelled_shipping_loss_orders: {
+        Row: {
+          actual_shipping_cost: number | null
+          bosta_cost_status: string | null
+          bosta_return_charge: number | null
+          cancellation_reason: string | null
+          cost_source: string | null
+          customer_full_name: string | null
+          first_recognised: string | null
+          last_change: string | null
+          loss: number | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          settled_on: string | null
+          tracking_number: string | null
+        }
+        ComputedFields: never
+        Relationships: []
       }
       fin_cash_ledger: {
         Row: {
@@ -3655,6 +4272,13 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: [
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
           {
             foreignKeyName: "order_payment_transactions_order_id_fkey"
             columns: ["order_id"]
@@ -4092,6 +4716,36 @@ export type Database = {
       }
     }
     Functions: {
+      bosta_apply_cost: {
+        Args: {
+          p_return: number
+          p_shipment: string
+          p_shipping: number
+          p_source: string
+        }
+        Returns: Json
+      }
+      bosta_claim: {
+        Args: { p_order: string; p_user: string; p_user_name: string }
+        Returns: Json
+      }
+      bosta_mark_result: {
+        Args: {
+          p_delivery_id: string
+          p_error: string
+          p_id: string
+          p_request: Json
+          p_response: Json
+          p_status: string
+          p_tracking: string
+        }
+        Returns: undefined
+      }
+      bosta_order_cod: { Args: { p_order: string }; Returns: number }
+      bosta_record_event: {
+        Args: { p: Json; p_source?: string }
+        Returns: Json
+      }
       can_finance: { Args: { _uid: string }; Returns: boolean }
       can_ops: { Args: { _uid: string }; Returns: boolean }
       can_shipping: { Args: { _uid: string }; Returns: boolean }
@@ -4244,6 +4898,20 @@ export type Database = {
           txn_date: string
         }[]
       }
+      fin_shipping_loss_settle: {
+        Args: { p_date: string; p_note: string; p_orders: string[] }
+        Returns: number
+      }
+      fin_shipping_loss_target: {
+        Args: { p_order: string }
+        Returns: {
+          pending: boolean
+          return_charge: number
+          shipping: number
+          source: string
+          total: number
+        }[]
+      }
       fin_supplier_reminders: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -4255,6 +4923,10 @@ export type Database = {
           ref: string
           supplier: string
         }[]
+      }
+      fin_sync_shipping_loss: {
+        Args: { p_note?: string; p_order: string }
+        Returns: number
       }
       has_role: {
         Args: {
