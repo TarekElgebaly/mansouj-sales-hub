@@ -213,8 +213,8 @@ export function AskCfoTab() {
 
   const list = msgs.data ?? [];
   return (
-    <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
-      <aside className={cn("space-y-2", !showList && "hidden lg:block")}>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className={cn("min-w-0 space-y-2", !showList && "hidden lg:block")}>
         <Button
           className="w-full"
           variant="outline"
@@ -244,7 +244,7 @@ export function AskCfoTab() {
         </div>
       </aside>
 
-      <div className="flex min-h-[70vh] flex-col rounded-xl border">
+      <div className="flex min-h-[70vh] min-w-0 flex-col overflow-hidden rounded-xl border">
         <div className="flex items-center justify-between border-b px-4 py-2">
           <button
             className="text-sm text-muted-foreground lg:hidden"
@@ -262,7 +262,10 @@ export function AskCfoTab() {
           </Button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-4" dir="auto">
+        <div
+          className="min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-3 sm:p-4"
+          dir="auto"
+        >
           {!convId ? <Briefing onAsk={send} /> : null}
           {list.map((m: any) => (
             <Message key={m.id} m={m} onReverse={(id) => send(`اقترح إلغاء العملية ${id}`)} />
@@ -305,7 +308,7 @@ export function AskCfoTab() {
             }}
           >
             <label
-              className="cursor-pointer rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
+              className="shrink-0 cursor-pointer rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
               title="صورة/PDF فاتورة مورد، أو Excel/CSV"
             >
               📎
@@ -323,7 +326,7 @@ export function AskCfoTab() {
             <Textarea
               dir="auto"
               rows={1}
-              className="min-h-[40px] flex-1 resize-none"
+              className="min-h-[40px] min-w-0 flex-1 resize-none"
               value={text}
               placeholder="اكتب طلبك… مثلاً: سجّل شيك للبدراوي 125 ألف يستحق 15/1"
               onChange={(e) => setText(e.target.value)}
@@ -334,7 +337,11 @@ export function AskCfoTab() {
                 }
               }}
             />
-            <Button type="submit" disabled={!!busy || (!text.trim() && !files.length)}>
+            <Button
+              type="submit"
+              className="shrink-0"
+              disabled={!!busy || (!text.trim() && !files.length)}
+            >
               إرسال
             </Button>
           </form>
@@ -409,7 +416,7 @@ function Message({ m, onReverse }: { m: any; onReverse: (id: string) => void }) 
       <div
         dir={isAr(content) ? "rtl" : "ltr"}
         className={cn(
-          "max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed",
+          "max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]",
           user ? "bg-primary text-primary-foreground" : "bg-muted/50",
         )}
       >
@@ -475,7 +482,10 @@ function ActionCard({ id, onReverse }: { id: string; onReverse: (id: string) => 
     qc.invalidateQueries({ queryKey: ["cfo-suppliers"] });
   };
   return (
-    <div dir="rtl" className="w-full max-w-[92%] rounded-xl border bg-card p-4 shadow-sm">
+    <div
+      dir="rtl"
+      className="w-full min-w-0 max-w-full rounded-xl border bg-card p-3 shadow-sm [overflow-wrap:anywhere] sm:max-w-[92%] sm:p-4"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="text-sm font-semibold">{p.title ?? a.kind}</div>
         <Chip tone={st.tone}>{st.t}</Chip>
@@ -607,15 +617,18 @@ function Briefing({ onAsk }: { onAsk: (q: string) => void }) {
         ) : (
           <div className="divide-y rounded-xl border">
             {(tasks.data ?? []).map((t: any) => (
-              <div key={t.id} className="flex items-center justify-between gap-2 px-3 py-2">
+              <div
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+              >
                 <button
-                  className="min-w-0 text-start"
+                  className="min-w-0 flex-1 text-start [overflow-wrap:anywhere]"
                   onClick={() => onAsk(`ساعدني في: ${t.title}${t.detail ? ` (${t.detail})` : ""}`)}
                 >
-                  <div className="flex items-center gap-2 text-sm">
+                  <div className="flex min-w-0 items-start gap-2 text-sm">
                     <span
                       className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
+                        "mt-1.5 h-2 w-2 shrink-0 rounded-full",
                         t.severity === "critical"
                           ? "bg-destructive"
                           : t.severity === "warn"
