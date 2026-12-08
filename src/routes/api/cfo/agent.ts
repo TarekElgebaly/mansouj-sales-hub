@@ -105,6 +105,8 @@ export const Route = createFileRoute("/api/cfo/agent")({
         }));
         const steps: Array<{ tool: string; ok: boolean }> = [];
         const actions: string[] = [];
+        // purchase invoice drafts the agent looked at: the chat shows PDF/Excel buttons for them
+        const docs: Array<{ purchase_id: string; label: string }> = [];
         const ctx = { db, admin: auth.supabaseAdmin, userId };
         let usage = { prompt_tokens: 0, completion_tokens: 0 };
 
@@ -168,13 +170,14 @@ export const Route = createFileRoute("/api/cfo/agent")({
               conversation_id: conversationId,
               role: "assistant",
               content: reply || "—",
-              meta: { steps, actions, model: CFO_AI_MODEL, usage },
+              meta: { steps, actions, docs, model: CFO_AI_MODEL, usage },
             });
             return Response.json({
               reply,
               conversation_id: conversationId,
               steps,
               actions,
+              docs,
               tools_used: steps.map((s) => s.tool),
               model: CFO_AI_MODEL,
               usage,
@@ -203,6 +206,9 @@ export const Route = createFileRoute("/api/cfo/agent")({
                 !actions.includes(id)
               )
                 actions.push(id);
+              for (const d of (result as { documents?: typeof docs })?.documents ?? [])
+                if (d?.purchase_id && !docs.some((x) => x.purchase_id === d.purchase_id))
+                  docs.push({ purchase_id: d.purchase_id, label: String(d.label ?? "") });
             } catch (e) {
               ok = false;
               result = { error: e instanceof Error ? e.message : String(e) };

@@ -92,7 +92,7 @@ export async function pushReceiptToShopify(
     try {
       const data = await gql(
         cfg,
-        `mutation($input: InventoryAdjustQuantitiesInput!) { inventoryAdjustQuantities(input: $input) { userErrors { field message } } }`,
+        `mutation($input: InventoryAdjustQuantitiesInput!) { inventoryAdjustQuantities(input: $input) { inventoryAdjustmentGroup { changes { name delta quantityAfterChange } } userErrors { field message } } }`,
         {
           input: {
             reason: "received",
@@ -130,7 +130,17 @@ export async function pushReceiptToShopify(
         .eq("inventory_item_id", itemId)
         .limit(1);
       if (v?.[0]?.shopify_variant_id) variantIds.push(String(v[0].shopify_variant_id));
-      results.push({ sku: line.sku, status: "adjusted", quantity: line.quantity });
+      // Shopify's own answer is the verification: the delta it applied and the quantity after it
+      const ch = (data?.inventoryAdjustQuantities?.inventoryAdjustmentGroup?.changes ?? []).find(
+        (c: any) => c.name === "available",
+      );
+      results.push({
+        sku: line.sku,
+        status: "adjusted",
+        quantity: line.quantity,
+        shopify_delta: ch?.delta ?? null,
+        available_after: ch?.quantityAfterChange ?? null,
+      });
     } catch (e) {
       // Shopify did not confirm: release the claim as failed (safe to retry after review)
       await db

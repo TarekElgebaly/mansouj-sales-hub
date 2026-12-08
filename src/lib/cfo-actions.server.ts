@@ -6,23 +6,25 @@
 // each action kind has a reversal. No SQL or Shopify access is exposed to the model.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { pushReceiptToShopify } from "@/lib/receipt-push.server";
+import { PURCHASE_KINDS } from "@/lib/cfo-purchase-actions.server";
 
 export type ActionCtx = { db: any; admin: any; userId: string | null };
-type Preview = {
+export type Preview = {
   title: string;
   lines: string[];
   impact: Array<{ label: string; before?: number | null; after?: number | null; change?: number }>;
   warnings?: string[];
 };
-type Exec = { result: any; links?: Array<{ label: string; href: string }> };
+export type Exec = { result: any; links?: Array<{ label: string; href: string }> };
 
-const num = (v: any) => (v == null || v === "" ? NaN : Number(v));
-const money = (v: number) => `${Math.round(v * 100) / 100}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-const isDate = (s: any) =>
+export const num = (v: any) => (v == null || v === "" ? NaN : Number(v));
+export const money = (v: number) =>
+  `${Math.round(v * 100) / 100}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export const isDate = (s: any) =>
   typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
-const today = () =>
+export const today = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
-function need(cond: any, msg: string) {
+export function need(cond: any, msg: string) {
   if (!cond) throw new Error(msg);
 }
 
@@ -53,7 +55,7 @@ const CASH_CATS = [
   "other",
 ];
 
-async function account(db: any, nameOrId?: string | null) {
+export async function account(db: any, nameOrId?: string | null) {
   if (!nameOrId) return null;
   const { data } = await db
     .from("fin_accounts")
@@ -79,7 +81,7 @@ export async function accountBalance(db: any, id: string) {
     Math.round((data ?? []).reduce((s: number, r: any) => s + Number(r.amount), 0) * 100) / 100
   );
 }
-async function supplier(db: any, name: string) {
+export async function supplier(db: any, name: string) {
   const { data } = await db.from("fin_suppliers").select("id,name,name_ar");
   const n = String(name ?? "")
     .trim()
@@ -98,7 +100,7 @@ async function supplier(db: any, name: string) {
   );
   return hit[0];
 }
-async function supplierBalance(db: any, id: string) {
+export async function supplierBalance(db: any, id: string) {
   const { data } = await db
     .from("fin_supplier_balances")
     .select("balance_owed")
@@ -118,7 +120,7 @@ async function order(db: any, n: string) {
 }
 
 // ------------------------------------------------------------------ kinds
-type Kind = {
+export type Kind = {
   describe: string;
   parameters: any;
   plan: (ctx: ActionCtx, p: any) => Promise<{ params: any; preview: Preview; dedupe: string }>;
@@ -126,9 +128,10 @@ type Kind = {
   reverse?: (ctx: ActionCtx, action: any) => Promise<any>;
 };
 
-const dateP = { type: "string", description: "YYYY-MM-DD (Cairo). Default today." };
+export const dateP = { type: "string", description: "YYYY-MM-DD (Cairo). Default today." };
 
 export const ACTION_KINDS: Record<string, Kind> = {
+  ...PURCHASE_KINDS,
   record_expense: {
     describe:
       "Record an operating expense (rent, ads, software, utilities…). If paid now, give the paying account: its cash balance drops on that date. Not for supplier purchases (use supplier_invoice) or salaries (use cash_movement category salary).",

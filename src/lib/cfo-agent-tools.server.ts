@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "@supabase/supabase-js";
 import { applyAccountingRules, type RefundRow } from "@/lib/ask-cfo";
+import { loadPurchaseDraft } from "@/lib/purchase-draft.server";
 
 export function userScopedClient(accessToken: string) {
   const url = process.env.SUPABASE_URL ?? (import.meta as any).env?.VITE_SUPABASE_URL;
@@ -28,6 +29,7 @@ Rules:
 - Approved business rules are listed below; follow them. Never change a rule silently: propose_business_rule.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
 - Suppliers: purchase invoices are inventory (balance sheet), never operating expenses; COGS stays the recorded cost on each order line. A cheque settles the supplier balance when issued but is a cash obligation on its due date until cleared — never add a cheque and the invoice it pays together. Opening balances that are null were not entered by the owner: say so, do not assume zero. Drafts are not posted invoices. Payments, cheques, invoices and stock receipts go through propose_* actions.
+- Supplier invoice files: an uploaded invoice becomes one DRAFT per invoice in the file. For each draft: call purchase_draft, then reply with a short Egyptian-Arabic summary (lines with Mansouj product, size, verified SKU, qty × cost = total; total qty and total value; price differences vs approved/last price; anything unresolved) and propose ONE propose_post_purchase_draft per invoice that includes the owner's corrections (quantity, unit cost, SKU choice, consolidation, invoice number, payment: credit/cash/partial/cheque, whether goods were received now and pushed to Shopify). Never pick a SKU yourself when the draft says ambiguous/unmatched: ask the owner. Never apply an approved or old price silently when the invoice price differs: show it and let the owner decide. Invoice ≠ payment ≠ physical receipt: ask whether goods arrived before including receipt/Shopify push. When the owner states a lasting fact ("their 250×270 is our 240×260", "large duvet cost is 3097 from now on") propose propose_supplier_knowledge. Corrections in chat → re-propose with the corrections (the earlier proposal becomes stale). The owner downloads PDF/Excel from the buttons under your message or the approval card.
 - Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
 - Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - One-time owner-confirmed reconciliation (2026-12-05): every non-Kashier order Delivered and not archived on that date is collected (collection date unknown, never invent one); it appears as owner_confirmed_historical outside period totals.
@@ -328,6 +330,27 @@ export const CFO_TOOLS = [
     parameters: {
       type: "object",
       properties: { filter: { type: "string" }, limit: { type: "number" } },
+    },
+  },
+  ,
+  {
+    name: "purchase_draft",
+    description:
+      "One supplier invoice DRAFT (created by an uploaded invoice file) with every line: supplier wording, matched verified Shopify SKU and product/size, how it was matched (remembered mapping, approved size rule, exact SKU) or candidates to choose from, quantity, unit cost, line total, approved supplier price and last purchase price with flags, current Shopify stock and stock after receipt, totals and issues. Use it before proposing propose_post_purchase_draft. Also gives downloadable PDF/Excel of the draft to the owner.",
+    parameters: {
+      type: "object",
+      properties: { purchase_id: { type: "string" } },
+      required: ["purchase_id"],
+    },
+  },
+  {
+    name: "supplier_knowledge",
+    description:
+      "Remembered, owner-approved knowledge for a supplier: product wording -> SKU mappings, size conversion rules, approved unit prices, payment terms and the last purchase prices.",
+    parameters: {
+      type: "object",
+      properties: { supplier: { type: "string" } },
+      required: ["supplier"],
     },
   },
 ];
@@ -768,6 +791,45 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
         .order("expense_date");
       if (error) throw new Error(error.message);
       return cap(data ?? [], 60);
+    }
+    case "purchase_draft": {
+      const d = await loadPurchaseDraft(c, String(a.purchase_id ?? ""));
+      return { ...d, documents: [{ purchase_id: d.purchase.id, label: d.title }] };
+    }
+    case "supplier_knowledge": {
+      const { data: sup } = await c
+        .from("fin_suppliers")
+        .select("id,name,name_ar,payment_terms_days,notes");
+      const n = String(a.supplier ?? "")
+        .trim()
+        .toLowerCase();
+      const s = (sup ?? []).find(
+        (x: any) =>
+          x.name.toLowerCase().includes(n) ||
+          (x.name_ar ?? "").includes(String(a.supplier ?? "").trim()),
+      );
+      if (!s) return { error: `Supplier ${a.supplier} not found` };
+      const [m, r, ap] = await Promise.all([
+        c
+          .from("fin_supplier_sku_map")
+          .select("supplier_key,sku,approved_at")
+          .eq("supplier_id", s.id),
+        c
+          .from("fin_supplier_size_rules")
+          .select("id,product_keyword,from_size,to_size,sku,note,approved_at")
+          .eq("supplier_id", s.id)
+          .eq("active", true),
+        c
+          .from("fin_supplier_approved_prices")
+          .select("sku,unit_cost,note,approved_at")
+          .eq("supplier_id", s.id),
+      ]);
+      return {
+        supplier: s,
+        wording_mappings: m.data ?? [],
+        size_rules: r.data ?? [],
+        approved_prices: ap.data ?? [],
+      };
     }
     default:
       return { error: `unknown tool ${name}` };

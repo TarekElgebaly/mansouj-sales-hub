@@ -8,6 +8,21 @@ export const normKey = (s?: string | null) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+/** Size as printed, normalized: "250*270", "250 × 270", "٢٥٠*٢٧٠" -> "250x270". */
+export const sizeKey = (s?: string | null) => {
+  const t = String(s ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  const m = t.match(/(\d{2,3})\s*[*×xX/\\-]\s*(\d{2,3})/);
+  return m ? `${m[1]}x${m[2]}` : null;
+};
+
+/** Remembered supplier wording key. The printed size is part of it, so one product name
+ * printed in several sizes never collapses onto a single SKU. */
+export const supplierKey = (description?: string | null, size?: string | null) => {
+  const k = normKey(description);
+  const z = sizeKey(size) ?? sizeKey(description);
+  return k && z && !k.includes(z.replace("x", " ")) ? `${k} ${z}` : k;
+};
+
 /** Payment calendar buckets (days ahead). Overdue items are always included. */
 export const HORIZONS = [7, 15, 30, 60, 90] as const;
 

@@ -10,6 +10,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { egp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { askCfo } from "@/lib/ask-cfo";
+import {
+  docFromAction,
+  docFromPurchase,
+  downloadPurchase,
+  type PurchaseDoc,
+} from "@/lib/purchase-docs";
 import { Chip, Stat } from "./fin-ui";
 
 const db = supabase as any;
@@ -145,7 +151,17 @@ export function AskCfoTab() {
       for (const f of files) {
         setBusy(`بقرأ ${f.name}…`);
         const a = await fileToAttachment(f);
-        if (a.kind === "text") attachments.push({ name: a.name, text: a.text! });
+        if (a.kind === "text" && looksLikeInvoice(`${a.name}\n${message}\n${a.text}`)) {
+          // spreadsheet / CSV purchase invoice: same draft flow as an image or PDF
+          const r = await authed("/api/cfo/invoice-extract", { text: a.text, filename: a.name });
+          attachments.push({
+            name: a.name,
+            text:
+              r.ok || r.status === 409
+                ? describeDrafts(r.data)
+                : `Could not read the invoice (${r.data.error ?? r.status}). File content:\n${a.text!.slice(0, 20000)}`,
+          });
+        } else if (a.kind === "text") attachments.push({ name: a.name, text: a.text! });
         else {
           const r = await authed("/api/cfo/invoice-extract", {
             file_base64: a.base64,
@@ -155,11 +171,9 @@ export function AskCfoTab() {
           attachments.push({
             name: a.name,
             text:
-              r.status === 409
-                ? `Duplicate supplier invoice, no draft created: ${JSON.stringify(r.data.duplicate)}`
-                : r.ok
-                  ? `Supplier invoice read into DRAFT purchase ${r.data.purchase_id}: supplier ${r.data.supplier ?? "not recognized"}, ${r.data.lines} lines (${r.data.matched} matched, ${r.data.ambiguous} need SKU choice, ${r.data.unmatched} unmatched). Checks: ${(r.data.issues ?? []).join("; ") || "ok"}. The owner reviews and posts it in Suppliers → Invoices.`
-                  : `Could not read the file: ${r.data.error ?? r.status}`,
+              r.ok || r.status === 409
+                ? describeDrafts(r.data)
+                : `Could not read the file: ${r.data.error ?? r.status}`,
           });
         }
       }
@@ -325,6 +339,63 @@ export function AskCfoTab() {
   );
 }
 
+/** A spreadsheet the owner sends is treated as a supplier invoice only when it says so. */
+const looksLikeInvoice = (s: string) =>
+  /فاتور|invoice|مورد|supplier|purchase|مشتريات|كلاودي|cloudy|بدراوي|حجازي/i.test(s);
+
+/** What the agent is told about the drafts created from an uploaded invoice file. */
+function describeDrafts(data: any) {
+  const drafts: any[] = data.drafts ?? [data];
+  return (
+    `The file held ${drafts.length} invoice(s). ` +
+    drafts
+      .map((d) =>
+        d.duplicate
+          ? `Invoice ${d.invoice_number ?? "?"} is a DUPLICATE of an existing one (${JSON.stringify(d.duplicate)}): no draft created.`
+          : `DRAFT purchase_id ${d.purchase_id}: supplier ${d.supplier ?? "not recognized"}, invoice ${d.invoice_number ?? "no number"}, total ${d.total ?? "?"}, ${d.lines} lines (${d.matched} matched, ${d.ambiguous} need a SKU choice, ${d.unmatched} unmatched). Price flags: ${JSON.stringify(d.price_flags ?? [])}. Issues: ${(d.issues ?? []).join("; ") || "none"}.`,
+      )
+      .join(" ") +
+    " Call purchase_draft for each draft, summarize for the owner and propose propose_post_purchase_draft (nothing is posted until the owner approves)."
+  );
+}
+
+function DocButtons({ load, label }: { load: () => Promise<PurchaseDoc>; label?: string }) {
+  const [busy, setBusy] = useState(false);
+  const go = async (kind: "pdf" | "xlsx") => {
+    setBusy(true);
+    try {
+      await downloadPurchase(await load(), kind);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر تجهيز الملف");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      {label ? <span className="text-muted-foreground">{label}</span> : null}
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 text-xs"
+        disabled={busy}
+        onClick={() => go("pdf")}
+      >
+        ⬇ PDF
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 text-xs"
+        disabled={busy}
+        onClick={() => go("xlsx")}
+      >
+        ⬇ Excel
+      </Button>
+    </div>
+  );
+}
+
 function Message({ m, onReverse }: { m: any; onReverse: (id: string) => void }) {
   const user = m.role === "user";
   const content = user ? String(m.content).split("\n\n[Attached file:")[0] : m.content;
@@ -354,6 +425,13 @@ function Message({ m, onReverse }: { m: any; onReverse: (id: string) => void }) 
           ))}
         </div>
       ) : null}
+      {(m.meta?.docs ?? []).map((d: any) => (
+        <DocButtons
+          key={d.purchase_id}
+          label={`فاتورة ${d.label}`}
+          load={() => docFromPurchase(db, d.purchase_id)}
+        />
+      ))}
       {(m.meta?.actions ?? []).map((id: string) => (
         <ActionCard key={id} id={id} onReverse={onReverse} />
       ))}
@@ -423,6 +501,18 @@ function ActionCard({ id, onReverse }: { id: string; onReverse: (id: string) => 
               </span>
             </div>
           ))}
+        </div>
+      ) : null}
+      {(p.warnings ?? []).length ? (
+        <ul className="mt-2 space-y-0.5 rounded-lg bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {p.warnings.map((w: string, i: number) => (
+            <li key={i}>⚠ {w}</li>
+          ))}
+        </ul>
+      ) : null}
+      {a.kind === "post_purchase_draft" ? (
+        <div className="mt-3">
+          <DocButtons label="الفاتورة النهائية:" load={async () => docFromAction(a)} />
         </div>
       ) : null}
       {a.error ? <div className="mt-2 text-xs text-destructive">{a.error}</div> : null}
