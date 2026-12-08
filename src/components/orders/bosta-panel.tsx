@@ -207,7 +207,7 @@ export function BostaBlock({
     queryKey: ["bosta-order", order.id],
     queryFn: async () => {
       const db = supabase as any;
-      const [s, cod, upd, loss] = await Promise.all([
+      const [s, cod, upd, loss, adj] = await Promise.all([
         db
           .from("bosta_shipments")
           .select("*")
@@ -225,6 +225,11 @@ export function BostaBlock({
           .select("amount,target_total,source,entry_date,note")
           .eq("order_id", order.id)
           .order("created_at"),
+        db
+          .from("fin_shipping_cost_adjustments")
+          .select("amount,effective_total,entry_date")
+          .eq("order_id", order.id)
+          .order("created_at"),
       ]);
       if (s.error) return null; // migration not applied yet
       return {
@@ -232,6 +237,7 @@ export function BostaBlock({
         cod: cod.data as number | null,
         updates: (upd.data ?? []) as any[],
         loss: (loss.data ?? []) as any[],
+        adj: (adj.data ?? []) as any[],
       };
     },
   });
@@ -354,6 +360,18 @@ export function BostaBlock({
             {latestUpd.return_charge != null && (
               <> + مرتجع {egp(Number(latestUpd.return_charge))}</>
             )}
+          </span>
+        )}
+        {data.adj.length > 0 && (
+          <span className="col-span-2 text-muted-foreground">
+            تسوية تكلفة شحن (بعد التحصيل — التحصيل نفسه متغيرش):{" "}
+            {data.adj
+              .map(
+                (a: any) =>
+                  `${a.entry_date}: ${Number(a.amount) > 0 ? "+" : ""}${egp(Number(a.amount))}`,
+              )
+              .join(" · ")}{" "}
+            ← الفعلي {egp(Number(data.adj[data.adj.length - 1].effective_total))}
           </span>
         )}
         {lossTotal !== 0 && (

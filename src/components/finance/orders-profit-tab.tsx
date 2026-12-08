@@ -463,6 +463,18 @@ export function OrdersProfitTab() {
       );
     },
   });
+  const { data: shipAdj } = useQuery({
+    queryKey: ["orders-profit-shipping-adj"],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("fin_shipping_cost_adjustments")
+        .select("order_id,amount");
+      const m = new Map<string, number>();
+      for (const r of (data ?? []) as any[])
+        m.set(r.order_id, (m.get(r.order_id) ?? 0) + Number(r.amount));
+      return m;
+    },
+  });
   const { data: financeItems } = useQuery({
     queryKey: ["finance-order-items", orderIds],
     enabled: orderIds.length > 0,
@@ -546,9 +558,13 @@ export function OrdersProfitTab() {
               ? knownCost
               : storedCost;
         // A cancelled order carries only its recognised shipping loss (0 if it never shipped).
+        // Verified Bosta cost after collection is kept as an adjustment; the order shows the actual.
+        const baseShipping = financeNullable(o, "shipping_cost");
         const shipping = cancelled
           ? (shipLoss?.get(o.id)?.loss ?? 0)
-          : financeNullable(o, "shipping_cost");
+          : baseShipping === null
+            ? null
+            : baseShipping + (shipAdj?.get(o.id) ?? 0);
         const packaging = financeNullable(o, "packaging_cost");
         const kashierFees = calculateKashierFees(o, selling ?? 0);
         const gross = selling === null || cost === null ? null : selling - cost;
@@ -574,7 +590,7 @@ export function OrdersProfitTab() {
           net,
         };
       });
-  }, [orders, financeItems, orderStatus, paidOnly, city, scope, shipLoss]);
+  }, [orders, financeItems, orderStatus, paidOnly, city, scope, shipLoss, shipAdj]);
 
   const cancelledShippingLoss = useMemo(
     () => rows.filter((r) => isCancelledOrder(r as any)).reduce((s, r) => s + (r.shipping ?? 0), 0),
