@@ -398,7 +398,12 @@ export async function runBostaSync(db: any) {
   if (!conf.locations_refreshed_at || Date.now() - Date.parse(conf.locations_refreshed_at) > week) {
     out.locations = await refreshLocations(db);
   }
-  if (!conf.probe_at || Date.now() - Date.parse(conf.probe_at) > week) {
+  const requested: string[] = Array.isArray(conf.probe?.request_tracking)
+    ? conf.probe.request_tracking
+    : [];
+  if (requested.length && !conf.probe?.request_done) {
+    out.probe = await probeFeeFields(db, requested);
+  } else if (!conf.probe_at || Date.now() - Date.parse(conf.probe_at) > week) {
     out.probe = await probeFeeFields(db);
   }
   // Open shipments: poll state (only when no webhook arrived in the last 6 hours).
@@ -444,24 +449,52 @@ export async function runBostaSync(db: any) {
   return { ok: true, ...out };
 }
 
-async function probeFeeFields(db: any) {
-  const list = await bosta("/deliveries?pageSize=5&pageNumber=1");
-  const arr = list.json?.data?.deliveries ?? list.json?.data ?? list.json?.deliveries ?? [];
+async function probeFeeFields(db: any, tracking: string[] = []) {
+  // Tracking numbers to inspect: the ones requested (existing deliveries chosen by the
+  // owner's team), else the most recent deliveries from the list endpoint.
+  let list: BostaResult | null = null;
+  let numbers = tracking.slice(0, 10);
+  if (!numbers.length) {
+    for (const [path, init] of [
+      [
+        "/deliveries/search",
+        { method: "POST", body: JSON.stringify({ pageNumber: 1, pageSize: 5 }) },
+      ],
+      ["/deliveries?perPage=5&page=1", {}],
+    ] as [string, RequestInit][]) {
+      list = await bosta(path, init);
+      if (list.ok) break;
+    }
+    const arr = list?.json?.data?.deliveries ?? list?.json?.data ?? list?.json?.deliveries ?? [];
+    numbers = (Array.isArray(arr) ? arr : [])
+      .map((d: any) => d?.trackingNumber)
+      .filter(Boolean)
+      .slice(0, 5);
+  }
   const samples: any[] = [];
-  for (const d of Array.isArray(arr) ? arr.slice(0, 5) : []) {
-    const trk = d?.trackingNumber;
-    if (!trk) continue;
+  for (const trk of numbers) {
     const r = await bosta(`/deliveries/business/${encodeURIComponent(String(trk))}`);
-    if (!r.ok) continue;
+    if (!r.ok) {
+      samples.push({ tracking: String(trk), error: r.error, status: r.status });
+      continue;
+    }
     const detail = r.json?.data ?? r.json;
-    samples.push({ state: detailState(detail).state, fields: feeFieldInventory(detail) });
+    const st = detailState(detail);
+    samples.push({
+      tracking: String(trk),
+      state: st.state,
+      exception: st.exceptionCode,
+      fields: feeFieldInventory(detail),
+    });
   }
   const probe = {
     at: new Date().toISOString(),
-    list_status: list.status,
-    list_error: list.error ?? null,
+    request_tracking: tracking.length ? tracking : undefined,
+    request_done: tracking.length ? true : undefined,
+    list_status: list?.status ?? null,
+    list_error: list?.error ?? null,
     samples,
   };
   await db.from("bosta_settings").update({ probe, probe_at: probe.at }).eq("id", true);
-  return { samples: samples.length, list_status: list.status };
+  return { samples: samples.length, list_status: list?.status ?? null };
 }
