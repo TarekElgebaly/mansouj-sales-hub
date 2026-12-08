@@ -209,6 +209,19 @@ export function extractFees(detail: unknown, costFields: string[], returnFields:
   return { shipping, returnCharge: ret, source: `bosta:${source}` };
 }
 
+// Non-personal enum-like values worth seeing during capability checks.
+const SAFE_STRING_PATHS = new Set([
+  "specs.packageType",
+  "specs.size",
+  "type.value",
+  "state.value",
+  "maskedState",
+  "paymentMethod",
+  "creationSrc",
+  "wallet.cashCycle.size",
+  "wallet.cashCycle.deposited_at",
+]);
+
 /**
  * Field inventory of a delivery-details object for capability verification: every path
  * with its type; numeric values only for fee-like names. No names, phones or addresses.
@@ -237,6 +250,14 @@ export function feeFieldInventory(
       typeof v === "number"
     )
       out[path] = v;
+    else if (
+      /^wallet\.cashCycle\./.test(path) &&
+      /fee|vat|amount|cod|discount/i.test(k) &&
+      typeof v === "string" &&
+      /^-?\d+(\.\d+)?$/.test(v.trim())
+    )
+      out[path] = Number(v);
+    else if (SAFE_STRING_PATHS.has(path) && typeof v === "string") out[path] = v;
     else out[path] = typeof v;
   }
   return out;
@@ -248,7 +269,9 @@ export function detailState(detail: any): { state: number | null; exceptionCode:
   const raw = detail?.state;
   const state = typeof raw === "number" ? raw : Number(raw?.code ?? NaN);
   const exc =
-    detail?.state?.exception?.[detail?.state?.exception?.length - 1]?.code ?? detail?.exceptionCode;
+    detail?.state?.lastExceptionCode ??
+    detail?.state?.exception?.[detail?.state?.exception?.length - 1]?.code ??
+    detail?.exceptionCode;
   return {
     state: Number.isFinite(state) ? state : null,
     exceptionCode: exc != null && Number.isFinite(Number(exc)) ? Number(exc) : null,
