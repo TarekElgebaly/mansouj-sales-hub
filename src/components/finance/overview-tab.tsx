@@ -455,6 +455,15 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
             missing={K && !hasCashAccounts ? "مش متسجل · not recorded" : undefined}
             onClick={() => onNavigate("cash", "cash")}
           />
+          {Number(K?.cancelled_shipping_loss?.orders ?? 0) > 0 && (
+            <Kpi
+              ar="خسارة شحن الأوردرات الملغية"
+              en="Cancelled Orders Shipping Loss"
+              value={K?.cancelled_shipping_loss?.total}
+              note={`${K.cancelled_shipping_loss.orders} orders · اتخصمت من الكاش`}
+              onClick={() => onNavigate("cash", "cash")}
+            />
+          )}
           <Kpi
             ar="متوقع من شركات الشحن"
             en="Expected courier collections"

@@ -138,6 +138,8 @@ export function CashTab() {
         <Stat label="كاشير جاي" value={P?.receivables?.kashier_pending} hint="بعد الرسوم" />
       </div>
 
+      <ShippingLossSection position={P} />
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat
           label="مستحق للموردين خلال 30 يوم"
@@ -943,5 +945,131 @@ export function ReconcileTab() {
         )}
       </Section>
     </div>
+  );
+}
+
+const LOSS_SOURCE: Record<string, string> = {
+  bosta_verified: "تكلفة بوسطة الفعلية",
+  bosta_pending: "200 — مستنيين بوسطة",
+  cancellation_form: "استمارة الإلغاء",
+  reversal: "اتلغت",
+};
+
+/** Cancelled Orders Shipping Loss: total, what the courier has not deducted yet, drill-down. */
+function ShippingLossSection({ position }: { position: any }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const L = position?.cancelled_shipping_loss;
+  const rows = useQuery({
+    queryKey: ["cfo-cash", "shipping-loss"],
+    enabled: open,
+    queryFn: async () =>
+      ((
+        await db
+          .from("fin_cancelled_shipping_loss_orders")
+          .select("*")
+          .order("last_change", { ascending: false })
+      ).data ?? []) as any[],
+  });
+  if (!L || !Number(L.orders)) return null;
+  const settle = async () => {
+    const { error } = await db.rpc("fin_shipping_loss_settle", {
+      p_orders: [...sel],
+      p_date: null,
+      p_note: "deducted in courier settlement",
+    });
+    if (error) return toast.error(error.message);
+    toast.success("اتعلّمت إنها اتخصمت في التسوية — من غير أي خصم تاني");
+    setSel(new Set());
+    qc.invalidateQueries({ queryKey: ["cfo-cash"] });
+  };
+  return (
+    <Section title="خسارة شحن الأوردرات الملغية · Cancelled Orders Shipping Loss">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat
+          label="الكاش قبل خصم الشحن"
+          value={L.recorded_cash_before_shipping_loss}
+          tone="muted"
+        />
+        <Stat
+          label="خسارة الشحن (اتخصمت من الكاش)"
+          value={L.total}
+          tone="warn"
+          hint={`${L.orders} أوردر`}
+        />
+        <Stat
+          label="لسه شركة الشحن مخصمتهاش"
+          value={L.outstanding_not_yet_deducted_by_courier}
+          hint={
+            L.orders_waiting_actual_bosta_cost
+              ? `${L.orders_waiting_actual_bosta_cost} مستني تكلفة بوسطة`
+              : undefined
+          }
+        />
+        <Stat label="الكاش المتاح بعد الخصم" value={position?.verified_cash} tone="good" />
+      </div>
+      <button
+        type="button"
+        className="mt-2 text-xs underline text-muted-foreground"
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? "اخفي الأوردرات" : "اعرض الأوردرات"}
+      </button>
+      {open && (
+        <div className="mt-2 rounded-xl border">
+          {(rows.data ?? []).map((r) => (
+            <label
+              key={r.order_id}
+              className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm last:border-0"
+            >
+              <span className="flex items-center gap-2">
+                {!r.settled_on && (
+                  <input
+                    type="checkbox"
+                    checked={sel.has(r.order_id)}
+                    onChange={() =>
+                      setSel((p) => {
+                        const n = new Set(p);
+                        if (n.has(r.order_id)) n.delete(r.order_id);
+                        else n.add(r.order_id);
+                        return n;
+                      })
+                    }
+                  />
+                )}
+                <b>{r.order_number}</b>
+                <span className="text-xs text-muted-foreground">
+                  {r.cancellation_reason ?? (r.tracking_number ? "رفض الاستلام (بوسطة)" : "—")} ·{" "}
+                  {LOSS_SOURCE[r.cost_source] ?? r.cost_source}
+                  {r.tracking_number ? ` · ${r.tracking_number}` : ""}
+                </span>
+              </span>
+              <span className="text-xs tabular-nums">
+                {egp(Number(r.loss))}
+                {r.settled_on ? (
+                  <span className="ms-2 text-muted-foreground">اتخصمت {r.settled_on}</span>
+                ) : null}
+              </span>
+            </label>
+          ))}
+          {sel.size > 0 && (
+            <div className="flex items-center justify-between gap-2 p-3">
+              <span className="text-xs text-muted-foreground">
+                علّم المختار إن شركة الشحن خصمته في تسوية — مش هيتخصم تاني.
+              </span>
+              <Button size="sm" onClick={settle}>
+                اتخصمت في تسوية ({sel.size})
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      <Note>
+        الشحن على الأوردرات اللي خرجت واترفضت أو اتلغت بيتخصم من الكاش مرة واحدة. لو بوسطة أكدت
+        تكلفة مختلفة بيتعدل الفرق بس. لما بوسطة تخصمه من التسوية علّمه "اتخصمت" — متسجلوش مصروف تاني
+        ومتخصموش من حركة التسوية.
+      </Note>
+    </Section>
   );
 }

@@ -3,6 +3,7 @@ import {
   runFinanceMonitor,
   runPaymentsBackfill,
   runPayrollSnapshot,
+  runBostaSyncStep,
   runScheduledIncrementalSync,
 } from "./run-incremental-sync";
 
@@ -42,6 +43,17 @@ export const shopifyOrderSync = createWorkflow({
     meta: {
       title: "Finance monitoring checks",
       description: `Deterministic checks (no AI): supplier cheques due/overdue, Kashier payouts not received, cash shortage vs 7-day obligations, missing costs and other engine alerts, out-of-stock items that sell, unusual expenses, collections needing review, Shopify sync failures. Updates the AI CFO task inbox; never fails the order sync.`,
+    },
+  });
+  await ctx.step("bosta-shipping-cost", () => runBostaSyncStep(), {
+    timeout: 240000,
+    meta: {
+      title: "Bosta shipping cost sync",
+      description: `Only for orders sent to Bosta from the app. Does nothing until the BOSTA_API_KEY secret exists.
+- Weekly: refreshes Bosta's district list and records which fee fields Bosta's delivery details contain (field names and fee numbers only, no customer data).
+- Reads the state of open shipments when no webhook arrived for 6 hours (stored as events; never changes order status, collections or cash income).
+- Retries the actual shipping cost of delivered / refused shipments still pending; the 200 default stays until a verified cost exists.
+Never fails the order sync.`,
     },
   });
   return sync;

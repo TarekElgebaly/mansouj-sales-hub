@@ -84,6 +84,21 @@
             "timeoutMs": 60000
           }
         }
+      },
+      {
+        "id": "node-4",
+        "label": "Bosta shipping cost sync",
+        "step": {
+          "stepId": "bosta-shipping-cost",
+          "description": "Only for orders sent to Bosta from the app. Does nothing until the BOSTA_API_KEY secret exists.\n- Weekly: refreshes Bosta's district list and records which fee fields Bosta's delivery details contain (field names and fee numbers only, no customer data).\n- Reads the state of open shipments when no webhook arrived for 6 hours (stored as events; never changes order status, collections or cash income).\n- Retries the actual shipping cost of delivered / refused shipments still pending; the 200 default stays until a verified cost exists.\nNever fails the order sync.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 240000
+          }
+        }
       }
     ],
     "edges": [
@@ -100,6 +115,11 @@
       {
         "source": "node-2",
         "target": "node-3",
+        "order": {}
+      },
+      {
+        "source": "node-3",
+        "target": "node-4",
         "order": {}
       }
     ],

@@ -54,6 +54,7 @@ import {
   useOpsInvalidate,
   useStaff,
 } from "./ops-workspace";
+import { BostaBlock } from "./bosta-panel";
 
 export function useOrderOps(orderId: string | null) {
   return useQuery({
@@ -249,6 +250,8 @@ export function OrderOpsPanel({ order, onChanged }: { order: any; onChanged?: ()
           </details>
         )}
       </section>
+
+      <BostaBlock order={order} canWrite={canWrite} confirmed={confirmed} />
 
       {/* Follow-ups */}
       {data.followups.map((f) => (
