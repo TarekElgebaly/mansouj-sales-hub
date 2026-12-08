@@ -224,8 +224,15 @@ export function feeFieldInventory(
     const path = prefix ? `${prefix}.${k}` : k;
     if (/receiver|address|phone|name|email|notes|description|consignee|image/i.test(k)) continue;
     if (v && typeof v === "object" && !Array.isArray(v)) feeFieldInventory(v, path, depth + 1, out);
-    else if (Array.isArray(v)) out[path] = `array(${v.length})`;
-    else if (
+    else if (Array.isArray(v)) {
+      out[path] = `array(${v.length})`;
+      if (
+        v[0] &&
+        typeof v[0] === "object" &&
+        /fee|price|cost|charge|pricing|wallet|cycle/i.test(path)
+      )
+        feeFieldInventory(v[0], `${path}.0`, depth + 1, out);
+    } else if (
       /fee|price|cost|amount|vat|charge|cod|total|wallet|pricing/i.test(path) &&
       typeof v === "number"
     )
