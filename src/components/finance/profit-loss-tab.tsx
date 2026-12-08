@@ -73,6 +73,18 @@ export function ProfitLossTab() {
     },
   });
 
+  const { data: shipAdjTotal } = useQuery({
+    queryKey: ["pl-shipping-adj", from, to],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("fin_shipping_cost_adjustments")
+        .select("amount")
+        .gte("entry_date", from)
+        .lte("entry_date", to);
+      return ((data ?? []) as { amount: number }[]).reduce((s, r) => s + Number(r.amount || 0), 0);
+    },
+  });
+
   const netProfit = useMemo(() => {
     return (orders ?? []).reduce((sum, o) => {
       if (isCancelledOrder(o)) return sum;
@@ -101,13 +113,15 @@ export function ProfitLossTab() {
   }, [expenses]);
   const expensesTotal = Object.values(byCategory).reduce((s, n) => s + n, 0);
   const cancelLoss = cancelShipping ?? 0;
-  const operatingExpenses = payroll + expensesTotal + cancelLoss;
+  const shipAdj = shipAdjTotal ?? 0;
+  const operatingExpenses = payroll + expensesTotal + cancelLoss + shipAdj;
   const operatingProfit = netProfit - operatingExpenses;
 
   const breakdown = [
     { label: "Payroll", amount: payroll },
     ...EXPENSE_CATEGORIES.map((c) => ({ label: c, amount: byCategory[c] })),
     ...(cancelLoss ? [{ label: "Cancelled Orders Shipping Loss", amount: cancelLoss }] : []),
+    ...(shipAdj ? [{ label: "Shipping cost adjustments (Bosta verified)", amount: shipAdj }] : []),
   ];
   const grandTotal = operatingExpenses;
 
