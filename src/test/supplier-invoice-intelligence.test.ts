@@ -331,13 +331,29 @@ describe("stock_count", () => {
   it("previews the physical count and sets Shopify only after approval", async () => {
     const { db } = fakeDb(seed());
     const ctx = { db, admin: db, userId: "u1" };
-    const p: any = await proposeAction(ctx, "stock_count", { items: [{ sku: "Duvet-F240", counted: 6 }, { sku: "Duvet-F220", counted: 0 }] }, null);
+    const p: any = await proposeAction(ctx, "stock_count", { counts: [{ sku: "Duvet-F240", counted: 6 }, { sku: "Duvet-F220", counted: 0 }] }, null);
     expect(p.preview.impact.map((i: any) => [i.before, i.after])).toEqual([[10, 6], [5, 0]]);
     expect(counts).toHaveLength(0);
     const r: any = await executeAction(ctx, p.action_id);
     expect(r.ok).toBe(true);
     expect(counts[0].map((i: any) => [i.sku, i.counted, i.inventory_item_id])).toEqual([["Duvet-F240", 6, "ii-Duvet-F240"], ["Duvet-F220", 0, "ii-Duvet-F220"]]);
-    await expect(proposeAction(ctx, "stock_count", { items: [{ sku: "Duvet-X", counted: 1 }] }, null)).rejects.toThrow(/live/);
-    await expect(proposeAction(ctx, "stock_count", { items: [{ sku: "Duvet-F240", counted: -1 }] }, null)).rejects.toThrow(/whole number/);
+    await expect(proposeAction(ctx, "stock_count", { counts: [{ sku: "Duvet-X", counted: 1 }] }, null)).rejects.toThrow(/live/);
+    await expect(proposeAction(ctx, "stock_count", { counts: [{ sku: "Duvet-F240", counted: -1 }] }, null)).rejects.toThrow(/whole number/);
+  });
+});
+
+describe("agent tool list", () => {
+  it("every tool the model sees is a named function with an object schema", async () => {
+    vi.doMock("@supabase/supabase-js", () => ({ createClient: () => ({}) }));
+    const { CFO_TOOLS } = await import("@/lib/cfo-agent-tools.server");
+    const { ACTION_TOOLS } = await import("@/lib/cfo-actions.server");
+    const all = [...CFO_TOOLS, ...ACTION_TOOLS];
+    for (let i = 0; i < all.length; i++) {
+      const t: any = all[i];
+      expect(t, `tool #${i}`).toBeTruthy();
+      expect(t.name).toMatch(/^[a-z_]+$/);
+      expect(t.parameters?.type).toBe("object");
+    }
+    expect(new Set(all.map((t: any) => t.name)).size).toBe(all.length);
   });
 });

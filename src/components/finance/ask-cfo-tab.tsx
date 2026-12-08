@@ -153,7 +153,11 @@ export function AskCfoTab() {
         const a = await fileToAttachment(f);
         if (a.kind === "text" && looksLikeInvoice(`${a.name}\n${message}\n${a.text}`)) {
           // spreadsheet / CSV purchase invoice: same draft flow as an image or PDF
-          const r = await authed("/api/cfo/invoice-extract", { text: a.text, filename: a.name });
+          const r = await authed("/api/cfo/invoice-extract", {
+            text: a.text,
+            filename: a.name,
+            hint: message,
+          });
           attachments.push({
             name: a.name,
             text:
@@ -167,6 +171,7 @@ export function AskCfoTab() {
             file_base64: a.base64,
             mime: a.mime,
             filename: a.name,
+            hint: message,
           });
           attachments.push({
             name: a.name,
@@ -194,7 +199,7 @@ export function AskCfoTab() {
             conversation_id: r.data.conversation_id,
             role: "assistant",
             content: res.lines.join("\n"),
-            meta: { engine: "rules" },
+            meta: { engine: "rules", ai_error: r.data.error ?? r.status },
           });
       }
     } catch (e) {

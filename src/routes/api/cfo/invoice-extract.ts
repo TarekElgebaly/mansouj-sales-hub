@@ -15,6 +15,7 @@ import {
   splitInvoices,
   type ExtractedInvoice,
   type InventoryRow,
+  applySizeRule,
   type SizeRule,
 } from "@/lib/supplier-invoice.server";
 
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
           filename?: string;
           text?: string;
           supplier_id?: string;
+          hint?: string; // the owner's chat message (may name the supplier)
           force?: boolean;
         };
         if (!body.file_base64 && !body.text)
@@ -159,9 +161,40 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
           return k;
         };
 
+        // When the supplier's name is not printed: the owner's own message, then the
+        // owner-approved product rules (only if exactly one supplier's rules fit every line).
+        const { data: allRules } = await db
+          .from("fin_supplier_size_rules")
+          .select("supplier_id,product_keyword,from_size,to_size,sku")
+          .eq("active", true);
+        const inferSupplier = (inv: ExtractedInvoice) => {
+          const hint = normKey(body.hint);
+          const named = (suppliers ?? []).filter(
+            (s: any) =>
+              hint &&
+              (hint.includes(normKey(s.name)) || (s.name_ar && hint.includes(normKey(s.name_ar)))),
+          );
+          if (named.length === 1) return { s: named[0], via: "owner_message" };
+          const lines = inv.lines ?? [];
+          if (!lines.length) return null;
+          const fits = (suppliers ?? []).filter((s: any) => {
+            const rules = (allRules ?? []).filter((r: any) => r.supplier_id === s.id) as SizeRule[];
+            return rules.length && lines.every((l) => applySizeRule(l, rules));
+          });
+          return fits.length === 1 ? { s: fits[0], via: "product_rules" } : null;
+        };
+
         const drafts: any[] = [];
         for (const extracted of invoices) {
-          const supplier = findSupplier(extracted.supplier_name);
+          let supplier = findSupplier(extracted.supplier_name);
+          let supplierVia: string | null = supplier ? "printed_name" : null;
+          if (!supplier) {
+            const inf = inferSupplier(extracted);
+            if (inf) {
+              supplier = inf.s;
+              supplierVia = inf.via;
+            }
+          }
           if (supplier && extracted.invoice_number && !body.force) {
             const { data: dup } = await db
               .from("fin_purchases")
@@ -210,6 +243,10 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
           });
           const flags = priceFlags(lines, k.approved, k.last);
           const issues = [...checks.issues];
+          if (supplierVia === "product_rules")
+            issues.push(
+              `supplier name not printed: recognized as ${supplier.name} from its approved product rules — confirm`,
+            );
           if (!extracted.invoice_number)
             issues.push("invoice number not readable: type it before posting");
           const { data: purchase, error: pErr } = await db
@@ -235,6 +272,7 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
                 price_flags: flags,
                 matched_via: lines.map((l) => l._via),
                 supplier_matched: !!supplier,
+                supplier_via: supplierVia,
                 total_missing: extracted.total == null,
                 date_missing: !extracted.invoice_date,
                 invoices_in_file: invoices.length,

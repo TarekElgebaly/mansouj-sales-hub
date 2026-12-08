@@ -123,7 +123,7 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
     parameters: {
       type: "object",
       properties: {
-        items: {
+        counts: {
           type: "array",
           items: {
             type: "object",
@@ -133,10 +133,10 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
         },
         note: { type: "string" },
       },
-      required: ["items"],
+      required: ["counts"],
     },
     async plan({ db }, p) {
-      const items = (p.items ?? []) as Array<{ sku: string; counted: number }>;
+      const items = (p.counts ?? p.items ?? []) as Array<{ sku: string; counted: number }>;
       need(items.length, "No items to count");
       need(new Set(items.map((i) => i.sku)).size === items.length, "A SKU is listed twice");
       const live = await liveVariants(
