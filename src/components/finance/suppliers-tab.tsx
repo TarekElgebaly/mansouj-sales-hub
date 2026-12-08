@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { egp } from "@/lib/format";
-import { bucketObligations, checkAllocations, normKey } from "@/lib/supplier-utils";
+import { bucketObligations, checkAllocations, supplierKey } from "@/lib/supplier-utils";
 
 const db = supabase as any;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -900,10 +900,10 @@ function DraftEditor({
     if (!ok) return;
     // remember this supplier's wording -> SKU for next time (approved by posting)
     const maps = (lines ?? [])
-      .filter((l: any) => l.sku && normKey(l.supplier_description))
+      .filter((l: any) => l.sku && supplierKey(l.supplier_description, l.size))
       .map((l: any) => ({
         supplier_id: h.supplier_id,
-        supplier_key: normKey(l.supplier_description),
+        supplier_key: supplierKey(l.supplier_description, l.size),
         sku: l.sku,
         inventory_item_id: l.inventory_item_id,
         approved_at: new Date().toISOString(),
