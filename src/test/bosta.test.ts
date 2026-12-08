@@ -125,5 +125,28 @@ describe("bosta helpers", () => {
       exceptionCode: 8,
     });
     expect(detailState({ state: 45 })).toEqual({ state: 45, exceptionCode: null });
+    // real shape seen on this account: returned after refusal
+    expect(
+      detailState({ state: { code: 46, lastExceptionCode: 8, exception: [{ code: 7 }] } }),
+    ).toEqual({
+      state: 46,
+      exceptionCode: 8,
+    });
+  });
+
+  it("verified fees come from the settled cash cycle (string amounts), not the estimate", () => {
+    const settled = {
+      shipmentFees: 207.9,
+      wallet: { cashCycle: { bosta_fees: "237.01", deposited_amt: 5457.99, total_amount: 5695 } },
+    };
+    const notSettled = { shipmentFees: 254, wallet: { cashCycle: {} } };
+    const fields = ["wallet.cashCycle.bosta_fees"];
+    expect(extractFees(settled, fields, [])).toEqual({
+      shipping: 237.01,
+      returnCharge: null,
+      source: "bosta:wallet.cashCycle.bosta_fees",
+    });
+    expect(extractFees(notSettled, fields, [])).toBeNull();
+    expect(feeFieldInventory(settled)["wallet.cashCycle.bosta_fees"]).toBe(237.01);
   });
 });

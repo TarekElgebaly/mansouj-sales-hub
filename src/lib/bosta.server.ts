@@ -422,6 +422,20 @@ export async function runBostaSync(db: any) {
     const { state, exceptionCode } = detailState(d);
     if (state == null) continue;
     polled++;
+    // A refusal is an exception (47, code 8) that can end as "returned" (46) before we look;
+    // Bosta keeps it as state.lastExceptionCode, so record the refusal first.
+    if (state === 46 && exceptionCode === 8) {
+      await db.rpc("bosta_record_event", {
+        p: {
+          _id: s.bosta_delivery_id ?? d?._id,
+          trackingNumber: s.tracking_number,
+          state: 47,
+          exceptionCode: 8,
+          timeStamp: (Date.parse(d?.updatedAt ?? "") || Date.now()) - 1000,
+        },
+        p_source: "poll",
+      });
+    }
     await db.rpc("bosta_record_event", {
       p: {
         _id: s.bosta_delivery_id ?? d?._id,
