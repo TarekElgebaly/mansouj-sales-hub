@@ -72,6 +72,7 @@ export type Database = {
       }
       cfo_actions: {
         Row: {
+          affected: Json | null
           after: Json | null
           before: Json | null
           conversation_id: string | null
@@ -83,15 +84,20 @@ export type Database = {
           error: string | null
           executed_at: string | null
           id: string
+          instruction: string | null
           kind: string
           params: NonNullable<Json>
+          params_hash: string | null
           preview: Json | null
+          raw_args: Json | null
           result: Json | null
           reversal_of: string | null
           status: string
+          verification: Json | null
         }
         ComputedFields: never
         Insert: {
+          affected?: Json | null
           after?: Json | null
           before?: Json | null
           conversation_id?: string | null
@@ -103,14 +109,19 @@ export type Database = {
           error?: string | null
           executed_at?: string | null
           id?: string
+          instruction?: string | null
           kind: string
           params: NonNullable<Json>
+          params_hash?: string | null
           preview?: Json | null
+          raw_args?: Json | null
           result?: Json | null
           reversal_of?: string | null
           status?: string
+          verification?: Json | null
         }
         Update: {
+          affected?: Json | null
           after?: Json | null
           before?: Json | null
           conversation_id?: string | null
@@ -122,12 +133,16 @@ export type Database = {
           error?: string | null
           executed_at?: string | null
           id?: string
+          instruction?: string | null
           kind?: string
           params?: NonNullable<Json>
+          params_hash?: string | null
           preview?: Json | null
+          raw_args?: Json | null
           result?: Json | null
           reversal_of?: string | null
           status?: string
+          verification?: Json | null
         }
         Relationships: [
           {
@@ -176,31 +191,103 @@ export type Database = {
           active: boolean
           approved_at: string
           approved_by: string | null
+          created_at: string
           id: string
           rule: string
           source: string | null
+          status: string
+          supplier_id: string | null
           topic: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
           active?: boolean
           approved_at?: string
           approved_by?: string | null
+          created_at?: string
           id?: string
           rule: string
           source?: string | null
+          status?: string
+          supplier_id?: string | null
           topic: string
+          updated_at?: string
         }
         Update: {
           active?: boolean
           approved_at?: string
           approved_by?: string | null
+          created_at?: string
           id?: string
           rule?: string
           source?: string | null
+          status?: string
+          supplier_id?: string | null
           topic?: string
+          updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "cfo_knowledge_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "cfo_knowledge_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cfo_knowledge_history: {
+        Row: {
+          change: string
+          changed_at: string
+          changed_by: string | null
+          id: string
+          knowledge_id: string
+          new_active: boolean | null
+          new_rule: string | null
+          old_active: boolean | null
+          old_rule: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          change: string
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          knowledge_id: string
+          new_active?: boolean | null
+          new_rule?: string | null
+          old_active?: boolean | null
+          old_rule?: string | null
+        }
+        Update: {
+          change?: string
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          knowledge_id?: string
+          new_active?: boolean | null
+          new_rule?: string | null
+          old_active?: boolean | null
+          old_rule?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cfo_knowledge_history_knowledge_id_fkey"
+            columns: ["knowledge_id"]
+            isOneToOne: false
+            referencedRelation: "cfo_knowledge"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       cfo_messages: {
         Row: {
@@ -238,55 +325,197 @@ export type Database = {
           },
         ]
       }
+      cfo_reports: {
+        Row: {
+          conversation_id: string | null
+          created_at: string
+          created_by: string | null
+          data: NonNullable<Json>
+          id: string
+          kind: string
+          params: Json | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          data: NonNullable<Json>
+          id?: string
+          kind: string
+          params?: Json | null
+          title: string
+        }
+        Update: {
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          data?: NonNullable<Json>
+          id?: string
+          kind?: string
+          params?: Json | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cfo_reports_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "cfo_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cfo_task_events: {
+        Row: {
+          at: string
+          by: string | null
+          event: string
+          id: string
+          note: string | null
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          by?: string | null
+          event: string
+          id?: string
+          note?: string | null
+          task_id: string
+        }
+        Update: {
+          at?: string
+          by?: string | null
+          event?: string
+          id?: string
+          note?: string | null
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cfo_task_events_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "cfo_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cfo_tasks: {
         Row: {
           amount: number | null
+          category: string | null
+          completed_at: string | null
           created_at: string
           created_by: string | null
           dedupe_key: string | null
           detail: string | null
+          details: Json | null
           due_date: string | null
           id: string
           kind: string
           last_seen_at: string
           link: string | null
+          priority: string
+          recommended_action: string | null
+          recurrence: string | null
+          related_id: string | null
+          related_label: string | null
+          related_type: string | null
           severity: string
+          snoozed_until: string | null
           source: string
           status: string
           title: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
           amount?: number | null
+          category?: string | null
+          completed_at?: string | null
           created_at?: string
           created_by?: string | null
           dedupe_key?: string | null
           detail?: string | null
+          details?: Json | null
           due_date?: string | null
           id?: string
           kind: string
           last_seen_at?: string
           link?: string | null
+          priority?: string
+          recommended_action?: string | null
+          recurrence?: string | null
+          related_id?: string | null
+          related_label?: string | null
+          related_type?: string | null
           severity?: string
+          snoozed_until?: string | null
           source?: string
           status?: string
           title: string
+          updated_at?: string
         }
         Update: {
           amount?: number | null
+          category?: string | null
+          completed_at?: string | null
           created_at?: string
           created_by?: string | null
           dedupe_key?: string | null
           detail?: string | null
+          details?: Json | null
           due_date?: string | null
           id?: string
           kind?: string
           last_seen_at?: string
           link?: string | null
+          priority?: string
+          recommended_action?: string | null
+          recurrence?: string | null
+          related_id?: string | null
+          related_label?: string | null
+          related_type?: string | null
           severity?: string
+          snoozed_until?: string | null
           source?: string
           status?: string
           title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      cfo_watch_rules: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          params: NonNullable<Json>
+          title: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          params?: NonNullable<Json>
+          title?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          params?: NonNullable<Json>
+          title?: string | null
         }
         Relationships: []
       }
@@ -547,8 +776,22 @@ export type Database = {
             foreignKeyName: "fin_cash_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_cash_transactions_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_outstanding_deliveries"
+            referencedColumns: ["purchase_id"]
           },
           {
             foreignKeyName: "fin_cash_transactions_purchase_id_fkey"
@@ -605,6 +848,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: true
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_historical_collected_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "order_ops_queue"
             referencedColumns: ["order_id"]
           },
           {
@@ -734,6 +984,13 @@ export type Database = {
             foreignKeyName: "fin_inventory_receipts_purchase_id_fkey"
             columns: ["purchase_id"]
             isOneToOne: false
+            referencedRelation: "fin_outstanding_deliveries"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "fin_inventory_receipts_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
             referencedRelation: "fin_purchases"
             referencedColumns: ["id"]
           },
@@ -788,6 +1045,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "fin_supplier_payments"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_payment_allocations_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_outstanding_deliveries"
+            referencedColumns: ["purchase_id"]
           },
           {
             foreignKeyName: "fin_payment_allocations_purchase_id_fkey"
@@ -848,6 +1112,9 @@ export type Database = {
           line_total: number | null
           match_candidates: Json | null
           match_status: string
+          previous_invoice: string | null
+          previous_unit_cost: number | null
+          price_change_pct: number | null
           product_type: string | null
           purchase_id: string
           quantity: number
@@ -869,6 +1136,9 @@ export type Database = {
           line_total?: number | null
           match_candidates?: Json | null
           match_status?: string
+          previous_invoice?: string | null
+          previous_unit_cost?: number | null
+          price_change_pct?: number | null
           product_type?: string | null
           purchase_id: string
           quantity?: number
@@ -889,6 +1159,9 @@ export type Database = {
           line_total?: number | null
           match_candidates?: Json | null
           match_status?: string
+          previous_invoice?: string | null
+          previous_unit_cost?: number | null
+          price_change_pct?: number | null
           product_type?: string | null
           purchase_id?: string
           quantity?: number
@@ -900,6 +1173,13 @@ export type Database = {
           unit_cost?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_outstanding_deliveries"
+            referencedColumns: ["purchase_id"]
+          },
           {
             foreignKeyName: "fin_purchase_lines_purchase_id_fkey"
             columns: ["purchase_id"]
@@ -1036,6 +1316,13 @@ export type Database = {
           supplier_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_supplier_credits_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_outstanding_deliveries"
+            referencedColumns: ["purchase_id"]
+          },
           {
             foreignKeyName: "fin_supplier_credits_purchase_id_fkey"
             columns: ["purchase_id"]
@@ -1485,6 +1772,13 @@ export type Database = {
             foreignKeyName: "order_activity_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_activity_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -1537,6 +1831,328 @@ export type Database = {
           },
           {
             foreignKeyName: "order_archive_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_archive_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_cancellations: {
+        Row: {
+          courier_attempted: boolean | null
+          created_at: string
+          customer_paid: number
+          id: string
+          inspected: string
+          notes: string | null
+          order_id: string
+          physically_shipped: boolean
+          previous_status: string | null
+          previously_confirmed: boolean
+          reason: string
+          reason_note: string | null
+          refund_info: string | null
+          return_charge: number
+          shipping_charge: number
+          shipping_charge_applies: boolean
+          stage: string
+          user_id: string | null
+          user_name: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          courier_attempted?: boolean | null
+          created_at?: string
+          customer_paid?: number
+          id?: string
+          inspected?: string
+          notes?: string | null
+          order_id: string
+          physically_shipped?: boolean
+          previous_status?: string | null
+          previously_confirmed?: boolean
+          reason: string
+          reason_note?: string | null
+          refund_info?: string | null
+          return_charge?: number
+          shipping_charge?: number
+          shipping_charge_applies?: boolean
+          stage: string
+          user_id?: string | null
+          user_name?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          courier_attempted?: boolean | null
+          created_at?: string
+          customer_paid?: number
+          id?: string
+          inspected?: string
+          notes?: string | null
+          order_id?: string
+          physically_shipped?: boolean
+          previous_status?: string | null
+          previously_confirmed?: boolean
+          reason?: string
+          reason_note?: string | null
+          refund_info?: string | null
+          return_charge?: number
+          shipping_charge?: number
+          shipping_charge_applies?: boolean
+          stage?: string
+          user_id?: string | null
+          user_name?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_contact_attempts: {
+        Row: {
+          attempt_no: number
+          callback_at: string | null
+          created_at: string
+          day_no: number
+          id: string
+          notes: string | null
+          order_id: string
+          outcome: string
+          user_id: string | null
+          user_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_no: number
+          callback_at?: string | null
+          created_at?: string
+          day_no: number
+          id?: string
+          notes?: string | null
+          order_id: string
+          outcome: string
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Update: {
+          attempt_no?: number
+          callback_at?: string | null
+          created_at?: string
+          day_no?: number
+          id?: string
+          notes?: string | null
+          order_id?: string
+          outcome?: string
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_followup_notes: {
+        Row: {
+          body: string
+          created_at: string
+          followup_id: string
+          id: string
+          user_id: string | null
+          user_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          followup_id: string
+          id?: string
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          followup_id?: string
+          id?: string
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_followup_notes_followup_id_fkey"
+            columns: ["followup_id"]
+            isOneToOne: false
+            referencedRelation: "order_followups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_followups: {
+        Row: {
+          assigned_name: string | null
+          assigned_to: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          description: string | null
+          id: string
+          next_followup_at: string | null
+          order_id: string
+          priority: string
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_name?: string | null
+          assigned_to?: string | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          description?: string | null
+          id?: string
+          next_followup_at?: string | null
+          order_id: string
+          priority?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_name?: string | null
+          assigned_to?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          description?: string | null
+          id?: string
+          next_followup_at?: string | null
+          order_id?: string
+          priority?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_followups_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_followups_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_followups_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_followups_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_followups_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
@@ -1611,6 +2227,13 @@ export type Database = {
             columns: ["matched_order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_intake_logs_matched_order_id_fkey"
+            columns: ["matched_order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
             referencedColumns: ["order_id"]
           },
           {
@@ -1737,6 +2360,13 @@ export type Database = {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -1791,10 +2421,152 @@ export type Database = {
             foreignKeyName: "order_notes_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
+      }
+      order_ops: {
+        Row: {
+          assigned_name: string | null
+          assigned_to: string | null
+          callback_at: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          needs_cancel_decision: boolean
+          order_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_name?: string | null
+          assigned_to?: string | null
+          callback_at?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          needs_cancel_decision?: boolean
+          order_id: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_name?: string | null
+          assigned_to?: string | null
+          callback_at?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          needs_cancel_decision?: boolean
+          order_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_ops_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_ops_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_ops_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_ops_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_ops_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_ops_audit: {
+        Row: {
+          action: string
+          after: Json | null
+          before: Json | null
+          created_at: string
+          entity: string
+          entity_id: string | null
+          id: number
+          order_id: string | null
+          user_id: string | null
+          user_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          after?: Json | null
+          before?: Json | null
+          created_at?: string
+          entity: string
+          entity_id?: string | null
+          id?: number
+          order_id?: string | null
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Update: {
+          action?: string
+          after?: Json | null
+          before?: Json | null
+          created_at?: string
+          entity?: string
+          entity_id?: string | null
+          id?: number
+          order_id?: string | null
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Relationships: []
+      }
+      order_ops_settings: {
+        Row: {
+          attempts_per_day: number
+          id: boolean
+          max_attempts: number
+          min_gap_minutes: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts_per_day?: number
+          id?: boolean
+          max_attempts?: number
+          min_gap_minutes?: number
+          updated_at?: string
+        }
+        Update: {
+          attempts_per_day?: number
+          id?: boolean
+          max_attempts?: number
+          min_gap_minutes?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       order_payment_transactions: {
         Row: {
@@ -1854,6 +2626,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
             referencedColumns: ["order_id"]
           },
           {
@@ -1948,6 +2727,112 @@ export type Database = {
           },
           {
             foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_returns: {
+        Row: {
+          cancellation_id: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          kind: string
+          notes: string | null
+          order_id: string
+          restock_source: string | null
+          restocked_at: string | null
+          restocked_by: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancellation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          kind: string
+          notes?: string | null
+          order_id: string
+          restock_source?: string | null
+          restocked_at?: string | null
+          restocked_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cancellation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          kind?: string
+          notes?: string | null
+          order_id?: string
+          restock_source?: string | null
+          restocked_at?: string | null
+          restocked_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_returns_cancellation_id_fkey"
+            columns: ["cancellation_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancellation_shipping_losses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_returns_cancellation_id_fkey"
+            columns: ["cancellation_id"]
+            isOneToOne: false
+            referencedRelation: "order_cancellations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_returns_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
@@ -2693,6 +3578,56 @@ export type Database = {
       }
     }
     Views: {
+      fin_cancellation_shipping_losses: {
+        Row: {
+          id: string | null
+          loss_date: string | null
+          order_id: string | null
+          order_number: string | null
+          reason: string | null
+          return_charge: number | null
+          shipping_charge: number | null
+          total_loss: number | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_cancellations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_cash_ledger: {
         Row: {
           account: string | null
@@ -2739,6 +3674,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
             referencedColumns: ["order_id"]
           },
           {
@@ -2875,6 +3817,20 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      fin_outstanding_deliveries: {
+        Row: {
+          invoice_number: string | null
+          invoiced: number | null
+          outstanding: number | null
+          purchase_date: string | null
+          purchase_id: string | null
+          received: number | null
+          sku: string | null
+          supplier: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_payables: {
         Row: {
           amount: number | null
@@ -2889,6 +3845,28 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: []
+      }
+      fin_possible_duplicate_movements: {
+        Row: {
+          account_id: string | null
+          amount: number | null
+          category: string | null
+          description: string | null
+          duplicate_of: string | null
+          id: string | null
+          other_date: string | null
+          txn_date: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "fin_cash_transactions_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "fin_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fin_purchase_cost_history: {
         Row: {
@@ -2927,6 +3905,13 @@ export type Database = {
           sku?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "fin_outstanding_deliveries"
+            referencedColumns: ["purchase_id"]
+          },
           {
             foreignKeyName: "fin_purchase_lines_purchase_id_fkey"
             columns: ["purchase_id"]
@@ -3047,6 +4032,50 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      order_ops_queue: {
+        Row: {
+          area: string | null
+          assigned_name: string | null
+          assigned_to: string | null
+          attempts: number | null
+          attempts_per_day: number | null
+          attempts_today: number | null
+          callback_at: string | null
+          cancel_reason: string | null
+          cancel_stage: string | null
+          city: string | null
+          confirmation_status: string | null
+          created_at: string | null
+          customer_full_name: string | null
+          in_confirmation: boolean | null
+          in_shipping: boolean | null
+          is_confirmed: boolean | null
+          last_at: string | null
+          last_by: string | null
+          last_notes: string | null
+          last_outcome: string | null
+          max_attempts: number | null
+          min_gap_minutes: number | null
+          needs_cancel_decision: boolean | null
+          next_contact_at: string | null
+          open_followups: number | null
+          order_date: string | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          overdue_followups: number | null
+          payment_gateway: string | null
+          phone: string | null
+          remaining_attempts: number | null
+          second_phone: string | null
+          shipping_company: string | null
+          shopify_created_at: string | null
+          total_selling_price: number | null
+          urgent_followups: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       order_sync_health: {
         Row: {
           checkpoint: string | null
@@ -3128,6 +4157,15 @@ export type Database = {
       fin_inventory_valuation: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      fin_last_purchase_price: {
+        Args: { p_exclude?: string; p_sku: string; p_supplier_id?: string }
+        Returns: {
+          invoice_number: string
+          purchase_date: string
+          supplier: string
+          unit_cost: number
+        }[]
       }
       fin_monitor_run: { Args: Record<PropertyKey, never>; Returns: Json }
       fin_net_sales: { Args: { p_from: string; p_to: string }; Returns: number }
@@ -3224,6 +4262,92 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      ops_log_order_change: {
+        Args: {
+          p_action: string
+          p_after: Json
+          p_before: Json
+          p_order: string
+        }
+        Returns: undefined
+      }
+      ops_require_write: { Args: Record<PropertyKey, never>; Returns: string }
+      ops_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          name: string
+        }[]
+      }
+      ops_user_name: { Args: { p_uid: string }; Returns: string }
+      order_assign: {
+        Args: { p_order: string; p_user: string }
+        Returns: undefined
+      }
+      order_cancel: { Args: { p: Json; p_order: string }; Returns: string }
+      order_cancel_void: {
+        Args: { p_id: string; p_reason: string }
+        Returns: undefined
+      }
+      order_cancellation_report: {
+        Args: {
+          p_city?: string
+          p_from: string
+          p_reason?: string
+          p_shipping_company?: string
+          p_sku?: string
+          p_to: string
+          p_user?: string
+        }
+        Returns: Json
+      }
+      order_followup_create: {
+        Args: {
+          p_assigned_to?: string
+          p_category: string
+          p_description: string
+          p_next_at?: string
+          p_order: string
+          p_priority?: string
+        }
+        Returns: string
+      }
+      order_followup_update: {
+        Args: {
+          p_assigned_to?: string
+          p_clear_assignee?: boolean
+          p_clear_next?: boolean
+          p_id: string
+          p_next_at?: string
+          p_note?: string
+          p_priority?: string
+          p_status?: string
+        }
+        Returns: undefined
+      }
+      order_ops_dashboard: { Args: Record<PropertyKey, never>; Returns: Json }
+      order_record_call: {
+        Args: {
+          p_callback_at?: string
+          p_expected_attempt: number
+          p_notes?: string
+          p_order: string
+          p_outcome: string
+        }
+        Returns: Json
+      }
+      order_return_create: {
+        Args: { p_kind: string; p_notes: string; p_order: string }
+        Returns: string
+      }
+      order_return_mark_restocked: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      order_return_update: {
+        Args: { p_id: string; p_note?: string; p_status: string }
+        Returns: undefined
       }
       release_sync_lease: {
         Args: { p_holder: string; p_key: string }

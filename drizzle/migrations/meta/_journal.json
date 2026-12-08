@@ -148,6 +148,20 @@
       "when": 1796592391419,
       "tag": "0020_non_kashier_is_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796724002306,
+      "tag": "0021_cfo_operations_complete",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796724125669,
+      "tag": "0022_order_operations",
+      "breakpoints": true
     }
   ]
 }
