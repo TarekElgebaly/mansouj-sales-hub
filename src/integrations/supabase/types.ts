@@ -77,6 +77,7 @@ export type Database = {
           bosta_reference: string | null
           created_at: string
           id: number
+          mode: string | null
           note: string | null
           order_id: string
           previous_cost: number | null
@@ -93,6 +94,7 @@ export type Database = {
           bosta_reference?: string | null
           created_at?: string
           id?: number
+          mode?: string | null
           note?: string | null
           order_id: string
           previous_cost?: number | null
@@ -108,6 +110,7 @@ export type Database = {
           bosta_reference?: string | null
           created_at?: string
           id?: number
+          mode?: string | null
           note?: string | null
           order_id?: string
           previous_cost?: number | null
@@ -1640,6 +1643,93 @@ export type Database = {
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_shipping_cost_adjustments: {
+        Row: {
+          amount: number
+          created_at: string
+          effective_total: number
+          entry_date: string
+          id: string
+          note: string | null
+          order_id: string
+          shipment_id: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          effective_total: number
+          entry_date?: string
+          id?: string
+          note?: string | null
+          order_id: string
+          shipment_id?: string | null
+          source: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          effective_total?: number
+          entry_date?: string
+          id?: string
+          note?: string | null
+          order_id?: string
+          shipment_id?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_shipping_cost_adjustments_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_shipments"
             referencedColumns: ["id"]
           },
         ]

@@ -169,6 +169,13 @@
       "when": 1796742192900,
       "tag": "0023_bosta_shipping",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796742770656,
+      "tag": "0024_bosta_cost_adjustments",
+      "breakpoints": true
     }
   ]
 }
