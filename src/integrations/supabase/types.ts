@@ -1879,6 +1879,49 @@ export type Database = {
           },
         ]
       }
+      fin_supplier_approved_prices: {
+        Row: {
+          approved_at: string
+          cfo_action_id: string | null
+          note: string | null
+          sku: string
+          supplier_id: string
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string
+          cfo_action_id?: string | null
+          note?: string | null
+          sku: string
+          supplier_id: string
+          unit_cost: number
+        }
+        Update: {
+          approved_at?: string
+          cfo_action_id?: string | null
+          note?: string | null
+          sku?: string
+          supplier_id?: string
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_supplier_approved_prices_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_approved_prices_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_supplier_credits: {
         Row: {
           amount: number
@@ -2021,6 +2064,61 @@ export type Database = {
           },
           {
             foreignKeyName: "fin_supplier_payments_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_supplier_size_rules: {
+        Row: {
+          active: boolean
+          approved_at: string
+          cfo_action_id: string | null
+          from_size: string | null
+          id: string
+          note: string | null
+          product_keyword: string
+          sku: string
+          supplier_id: string
+          to_size: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          approved_at?: string
+          cfo_action_id?: string | null
+          from_size?: string | null
+          id?: string
+          note?: string | null
+          product_keyword: string
+          sku: string
+          supplier_id: string
+          to_size?: string | null
+        }
+        Update: {
+          active?: boolean
+          approved_at?: string
+          cfo_action_id?: string | null
+          from_size?: string | null
+          id?: string
+          note?: string | null
+          product_keyword?: string
+          sku?: string
+          supplier_id?: string
+          to_size?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_supplier_size_rules_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "fin_supplier_balances"
+            referencedColumns: ["supplier_id"]
+          },
+          {
+            foreignKeyName: "fin_supplier_size_rules_supplier_id_fkey"
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "fin_suppliers"
