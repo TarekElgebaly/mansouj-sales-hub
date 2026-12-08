@@ -88,6 +88,7 @@ describe("bosta helpers", () => {
     expect(p.dropOffAddress).toMatchObject({ city: "Cairo", districtId: "d2" });
     expect(p.dropOffAddress.firstLine.length).toBeGreaterThan(5);
     expect(p.specs.packageDetails.itemsCount).toBe(3);
+    expect(p.specs.packageDetails.description).not.toContain("Removed");
     expect(p.webhookCustomHeaders).toEqual({ "X-Mansouj-Token": "t" });
   });
 

@@ -119,7 +119,9 @@ export function buildDeliveryPayload(input: {
   webhookHeaders?: Record<string, string>;
   packageType?: string;
 }) {
-  const { order, items, cod, location } = input;
+  const { order, cod, location } = input;
+  // Lines edited out of the order (quantity 0) are not shipped.
+  const items = input.items.filter((i) => Number(i.qty ?? 0) > 0);
   const count = items.reduce((s, i) => s + Number(i.qty || 0), 0) || 1;
   const description = items
     .map((i) => `${Number(i.qty || 1)}× ${i.name ?? i.sku ?? "item"}`)
