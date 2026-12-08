@@ -333,7 +333,6 @@ export const CFO_TOOLS = [
       properties: { filter: { type: "string" }, limit: { type: "number" } },
     },
   },
-  ,
   {
     name: "purchase_draft",
     description:
