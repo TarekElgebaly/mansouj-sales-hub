@@ -940,6 +940,27 @@ async function readExistingOrder(supabaseAdmin: any, shopifyOrderId: string) {
   return fallback.data;
 }
 
+/**
+ * True when the team cancelled this order through the app's cancellation form (and the
+ * record was not voided). Such an order stays Cancelled even if Shopify still shows it
+ * open or fulfilled; the app never cancels anything in Shopify itself.
+ */
+async function hasActiveAppCancellation(supabaseAdmin: any, orderId: string | null | undefined) {
+  if (!orderId) return false;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("order_cancellations")
+      .select("id")
+      .eq("order_id", orderId)
+      .is("voided_at", null)
+      .limit(1);
+    if (error) return false;
+    return (data ?? []).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** True when the stored order reflects a newer Shopify update than this payload. */
 export function isStalePayload(
   payloadUpdatedAt: string | null | undefined,
@@ -1125,7 +1146,15 @@ async function processShopifyOrderLocked(payload: ShopifyOrderPayload) {
 
   const preserveManualDelivered =
     !shopifyDelivered && mappedOrderStatus !== "Cancelled" && existingOrder?.delivered === true;
-  const orderStatus = preserveManualDelivered ? "Delivered" : mappedOrderStatus;
+  const appCancelled =
+    mappedOrderStatus !== "Cancelled" &&
+    existingOrder?.order_status === "Cancelled" &&
+    (await hasActiveAppCancellation(supabaseAdmin, existingOrder?.id));
+  const orderStatus = appCancelled
+    ? "Cancelled"
+    : preserveManualDelivered
+      ? "Delivered"
+      : mappedOrderStatus;
   const isCancelled = orderStatus === "Cancelled";
 
   const previousOrderStatus = existingOrder?.order_status ?? null;

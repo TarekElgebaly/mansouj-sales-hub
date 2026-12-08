@@ -23,9 +23,10 @@ export const CONFIRMATION_STATUSES = [
   "Fresh Calls", "Confirmed", "No Answer", "Call Back", "Cancel", "Wrong Number", "Duplicate", "Pending",
 ] as const;
 
-export const ORDER_STATUSES = [
-  "New", "Ready", "Uploaded to Shipping", "Shipped", "Delivered", "Cancelled", "Cancel with confirmation", "RTO", "On Hold",
-] as const;
+export const ORDER_STATUSES = ["New", "Ready", "Shipped", "Delivered", "Cancelled"] as const;
+
+/** Retired statuses: no longer selectable, still displayed if an old record carries one. */
+export const LEGACY_ORDER_STATUSES = ["Uploaded to Shipping", "Cancel with confirmation", "RTO", "On Hold"] as const;
 
 export const INVENTORY_STATUSES = ["In Stock", "Low Stock", "Out of Stock", "Discontinued"] as const;
 

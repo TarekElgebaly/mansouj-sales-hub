@@ -1,13 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CONFIRMATION_STATUSES, ORDER_STATUSES, egp } from "@/lib/format";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { CONFIRMATION_STATUSES, LEGACY_ORDER_STATUSES, ORDER_STATUSES, egp } from "@/lib/format";
 import { toast } from "sonner";
 import { saveOrderCosts } from "@/lib/order-costs";
 import { ProductThumb } from "@/components/product-thumb";
@@ -15,7 +28,12 @@ import { useProductMedia } from "@/hooks/use-product-media";
 import { calculateKashierFees } from "@/lib/kashier-fees";
 
 function Info({ label, value }: { label: string; value: any }) {
-  return <div><div className="text-xs text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>;
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="font-medium">{value}</div>
+    </div>
+  );
 }
 
 export function OrderDetail({
@@ -26,6 +44,8 @@ export function OrderDetail({
   restoringLineItems = false,
   onRestoreLineItems,
   onChanged,
+  onRequestCancel,
+  onDirtyChange,
 }: {
   order: any;
   items: any[];
@@ -34,6 +54,9 @@ export function OrderDetail({
   restoringLineItems?: boolean;
   onRestoreLineItems?: () => void;
   onChanged?: () => void;
+  /** Cancelling always goes through the cancellation form (reason, shipping, returns). */
+  onRequestCancel?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState(order.confirmation_status);
   const [status, setStatus] = useState(order.order_status);
@@ -41,13 +64,39 @@ export function OrderDetail({
   const [shippingCost, setShippingCost] = useState(String(order.shipping_cost ?? 0));
   const [packagingCost, setPackagingCost] = useState(String(order.packaging_cost ?? 0));
   const cancelled = status === "Cancelled";
+  const dirty =
+    confirm !== order.confirmation_status ||
+    status !== order.order_status ||
+    note !== (order.internal_notes ?? "") ||
+    Number(shippingCost || 0) !== Number(order.shipping_cost ?? 0) ||
+    Number(packagingCost || 0) !== Number(order.packaging_cost ?? 0);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    setConfirm(order.confirmation_status);
+    setStatus(order.order_status);
+  }, [order.confirmation_status, order.order_status]);
+  const statusOptions = [
+    ...ORDER_STATUSES,
+    ...(LEGACY_ORDER_STATUSES as readonly string[]).filter((s) => s === order.order_status),
+  ];
+  const pickStatus = (v: string) => {
+    if (v === "Cancelled" && order.order_status !== "Cancelled") {
+      onRequestCancel?.();
+      return;
+    }
+    setStatus(v);
+  };
   const productMedia = useProductMedia(items);
 
   const save = async () => {
     const shipping = Number(shippingCost || 0);
     const packaging = Number(packagingCost || 0);
-    if (!Number.isFinite(shipping) || shipping < 0) return toast.error("Shipping cost must be zero or more.");
-    if (!Number.isFinite(packaging) || packaging < 0) return toast.error("Packaging cost must be zero or more.");
+    if (!Number.isFinite(shipping) || shipping < 0)
+      return toast.error("Shipping cost must be zero or more.");
+    if (!Number.isFinite(packaging) || packaging < 0)
+      return toast.error("Packaging cost must be zero or more.");
     const statusChanged =
       confirm !== order.confirmation_status ||
       status !== order.order_status ||
@@ -56,16 +105,22 @@ export function OrderDetail({
       shipping !== Number(order.shipping_cost ?? 0) ||
       packaging !== Number(order.packaging_cost ?? 0);
 
+    if (status === "Cancelled" && order.order_status !== "Cancelled") {
+      return toast.error("الإلغاء بيتسجل من استمارة الإلغاء.");
+    }
     const becameDelivered = status === "Delivered" && order.order_status !== "Delivered";
     try {
       if (statusChanged) {
-        const { error } = await supabase.from("orders").update({
-          confirmation_status: confirm,
-          order_status: status,
-          delivered: status === "Delivered",
-          internal_notes: note,
-          ...(becameDelivered ? { collected_at: new Date().toISOString() } : {}),
-        }).eq("id", order.id);
+        const { error } = await supabase
+          .from("orders")
+          .update({
+            confirmation_status: confirm,
+            order_status: status,
+            delivered: status === "Delivered",
+            internal_notes: note,
+            ...(becameDelivered ? { collected_at: new Date().toISOString() } : {}),
+          })
+          .eq("id", order.id);
         if (error) throw error;
 
         await supabase.from("order_activity").insert({
@@ -95,7 +150,8 @@ export function OrderDetail({
   const shipping = Number(shippingCost || 0);
   const packaging = Number(packagingCost || 0);
   const kashierFees = calculateKashierFees(order, Number(selling ?? 0));
-  const money = (v: number | null) => v == null ? <span className="text-muted-foreground">—</span> : egp(v);
+  const money = (v: number | null) =>
+    v == null ? <span className="text-muted-foreground">—</span> : egp(v);
 
   return (
     <div className="space-y-4 mt-4">
@@ -108,14 +164,40 @@ export function OrderDetail({
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <div><Label>Confirmation</Label>
-          <Select value={confirm} onValueChange={setConfirm}><SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{CONFIRMATION_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+        <div>
+          <Label>Confirmation</Label>
+          <Select value={confirm} onValueChange={setConfirm}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CONFIRMATION_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
-        <div><Label>Order status</Label>
-          <Select value={status} onValueChange={setStatus}><SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+        <div>
+          <Label>Order status</Label>
+          <Select value={status} onValueChange={pickStatus}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {statusOptions.map((s) => (
+                <SelectItem
+                  key={s}
+                  value={s}
+                  disabled={
+                    s === "Cancelled" && !onRequestCancel && order.order_status !== "Cancelled"
+                  }
+                >
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
       </div>
@@ -127,11 +209,33 @@ export function OrderDetail({
         <Info label="Payment" value={order.payment_gateway ?? "—"} />
         <Info label="Shipping" value={order.shipping_company ?? "—"} />
       </div>
-      <div><Label>Full address</Label><Input value={order.full_address ?? ""} readOnly /></div>
-      <div><Label>Internal notes</Label><Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} /></div>
+      <div>
+        <Label>Full address</Label>
+        <Input value={order.full_address ?? ""} readOnly />
+      </div>
+      <div>
+        <Label>Internal notes</Label>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} />
+      </div>
       <div className="grid grid-cols-2 gap-3">
-        <div><Label>Shipping Cost</Label><Input type="number" min={0} value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></div>
-        <div><Label>Packaging Cost</Label><Input type="number" min={0} value={packagingCost} onChange={(e) => setPackagingCost(e.target.value)} /></div>
+        <div>
+          <Label>Shipping Cost</Label>
+          <Input
+            type="number"
+            min={0}
+            value={shippingCost}
+            onChange={(e) => setShippingCost(e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Packaging Cost</Label>
+          <Input
+            type="number"
+            min={0}
+            value={packagingCost}
+            onChange={(e) => setPackagingCost(e.target.value)}
+          />
+        </div>
       </div>
 
       <div>
@@ -175,17 +279,20 @@ export function OrderDetail({
               <TableBody>
                 {items.map((it: any) => {
                   const qty = Number(it.quantity ?? 0);
-                  const unitPrice = it.unit_selling_price == null ? null : Number(it.unit_selling_price);
-                  const lineTotal = it.total_selling_price == null
-                    ? (unitPrice == null ? null : unitPrice * qty)
-                    : Number(it.total_selling_price);
+                  const unitPrice =
+                    it.unit_selling_price == null ? null : Number(it.unit_selling_price);
+                  const lineTotal =
+                    it.total_selling_price == null
+                      ? unitPrice == null
+                        ? null
+                        : unitPrice * qty
+                      : Number(it.total_selling_price);
                   const media = productMedia.byItemId.get(it.id);
-                  const localVariant = it.variant || [it.color, it.size].filter(Boolean).join(" · ");
+                  const localVariant =
+                    it.variant || [it.color, it.size].filter(Boolean).join(" · ");
                   const currentSku = it.sku || media?.sku;
                   const currentProductName = it.product_name || media?.productTitle;
-                  const variantLabel =
-                    localVariant ||
-                    media?.variantTitle;
+                  const variantLabel = localVariant || media?.variantTitle;
                   return (
                     <TableRow key={it.id}>
                       <TableCell>
@@ -199,8 +306,12 @@ export function OrderDetail({
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{currentSku && String(currentSku).trim() ? currentSku : "—"}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{variantLabel || "—"}</TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {currentSku && String(currentSku).trim() ? currentSku : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {variantLabel || "—"}
+                      </TableCell>
                       <TableCell className="text-right">{qty}</TableCell>
                       <TableCell className="text-right">{money(unitPrice)}</TableCell>
                       <TableCell className="text-right">{money(lineTotal)}</TableCell>
@@ -223,7 +334,9 @@ export function OrderDetail({
         </div>
       </div>
 
-      <Button onClick={save} className="w-full">Save changes</Button>
+      <Button onClick={save} className="w-full">
+        Save changes
+      </Button>
     </div>
   );
 }

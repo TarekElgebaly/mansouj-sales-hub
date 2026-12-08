@@ -56,6 +56,23 @@ export function ProfitLossTab() {
     },
   });
 
+  // Shipping recognised on cancelled/refused orders (cancellation form). Cancelled orders
+  // are excluded above, so this is the only place that shipping is counted.
+  const { data: cancelShipping } = useQuery({
+    queryKey: ["pl-cancel-shipping", from, to],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("fin_cancellation_shipping_losses")
+        .select("total_loss")
+        .gte("loss_date", from)
+        .lte("loss_date", to);
+      return ((data ?? []) as { total_loss: number }[]).reduce(
+        (s, r) => s + Number(r.total_loss || 0),
+        0,
+      );
+    },
+  });
+
   const netProfit = useMemo(() => {
     return (orders ?? []).reduce((sum, o) => {
       if (isCancelledOrder(o)) return sum;
@@ -83,12 +100,16 @@ export function ProfitLossTab() {
     return map;
   }, [expenses]);
   const expensesTotal = Object.values(byCategory).reduce((s, n) => s + n, 0);
-  const operatingExpenses = payroll + expensesTotal;
+  const cancelLoss = cancelShipping ?? 0;
+  const operatingExpenses = payroll + expensesTotal + cancelLoss;
   const operatingProfit = netProfit - operatingExpenses;
 
   const breakdown = [
     { label: "Payroll", amount: payroll },
     ...EXPENSE_CATEGORIES.map((c) => ({ label: c, amount: byCategory[c] })),
+    ...(cancelLoss
+      ? [{ label: "Shipping on cancelled / refused orders", amount: cancelLoss }]
+      : []),
   ];
   const grandTotal = operatingExpenses;
 

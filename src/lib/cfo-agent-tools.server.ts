@@ -23,6 +23,7 @@ Rules:
 - Work as an operator: understand → investigate with read tools (automatically) → plan → PROPOSE the exact change with a propose_* tool → the owner approves in the chat → the system executes and verifies. You never execute writes yourself and never say something was done unless an action result says executed.
 - Before proposing, check for duplicates (e.g. look at cash_ledger / recent_actions / supplier invoices) and ask a short question only when a required detail (amount, account, date, supplier) is genuinely missing. One proposal per distinct operation; for multi-step tasks propose each step.
 - After proposing, tell the owner in one or two lines what will change and that they can approve it below. Do not repeat the full preview.
+- Order operations (confirmation calls, follow-ups, cancellations, refusals, returns) come only from order_operations and cancellation_report. Shipping on cancelled/refused orders is an incurred cost recognised once (period_summary costs_by_order_date.cancellation_shipping_losses); it is not a cash movement until the courier deducts it or it is paid. Never guess reasons for old cancellations.
 - Requests needing software changes, new features or schema changes: create_task kind 'tech' with evidence and requirements; never pretend it is done.
 - Approved business rules are listed below; follow them. Never change a rule silently: propose_business_rule.
 - Label each figure: [verified] recorded data, [estimate] (e.g. payment fees, default shipping 200, current-cost estimates, payroll from current salaries), [forecast], [recommendation].
@@ -165,6 +166,159 @@ export const CFO_TOOLS = [
         supplier: { type: "string" },
         status: { type: "string", enum: ["open", "draft"] },
       },
+    },
+  },
+  {
+    name: "daily_briefing",
+    description:
+      "Today's briefing from the deterministic monitor: cash, collections, obligations and open tasks.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "cash_ledger",
+    description:
+      "Cash ledger lines with running balance (opening, automatic collections, recorded movements). Optional account/date filter.",
+    parameters: {
+      type: "object",
+      properties: {
+        account: { type: "string" },
+        from: dateP,
+        to: dateP,
+        limit: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "list_tasks",
+    description:
+      "Tasks/reminders inbox (monitor alerts, reminders, follow-ups, tech tasks) by status.",
+    parameters: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["open", "in_progress", "done", "dismissed", "resolved"] },
+      },
+    },
+  },
+  {
+    name: "create_task",
+    description:
+      "Create a reminder / follow-up / tech task in the owner's inbox (no money moves). Use for 'remind me…'. For a condition to watch continuously use create_watch_rule instead.",
+    parameters: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["reminder", "followup", "tech"] },
+        title: { type: "string" },
+        detail: { type: "string" },
+        due_date: dateP,
+        amount: { type: "number" },
+        priority: { type: "string", enum: ["high", "medium", "low"] },
+        recurrence: { type: "string", enum: ["daily", "weekly", "monthly"] },
+        related_type: {
+          type: "string",
+          description: "order | supplier | invoice | cheque | sku | kashier_payout",
+        },
+        related_label: { type: "string", description: "e.g. order number, supplier name, SKU" },
+        recommended_action: { type: "string" },
+      },
+      required: ["kind", "title"],
+    },
+  },
+  {
+    name: "update_task",
+    description:
+      "Change a task: mark done / dismissed / in progress, snooze until a date, or reschedule its due date.",
+    parameters: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" },
+        status: { type: "string", enum: ["open", "in_progress", "done", "dismissed"] },
+        snooze_until: dateP,
+        due_date: dateP,
+      },
+      required: ["task_id"],
+    },
+  },
+  {
+    name: "create_watch_rule",
+    description:
+      "Continuous monitoring rule checked by the scheduled monitor (one task per occurrence, never duplicated): cheque_before {days, supplier_id?, only_cheques?}; kashier_delay {grace_days}; stock_below {sku, threshold}; cash_projection {days}.",
+    parameters: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["cheque_before", "kashier_delay", "stock_below", "cash_projection"],
+        },
+        title: { type: "string" },
+        params: {
+          type: "object",
+          properties: {
+            days: { type: "number" },
+            supplier_id: { type: "string" },
+            only_cheques: { type: "boolean" },
+            grace_days: { type: "number" },
+            sku: { type: "string" },
+            threshold: { type: "number" },
+          },
+        },
+      },
+      required: ["kind", "params"],
+    },
+  },
+  {
+    name: "list_watch_rules",
+    description: "Active watch rules.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "business_rules",
+    description: "Approved business rules (knowledge). Optional topic filter.",
+    parameters: { type: "object", properties: { topic: { type: "string" } } },
+  },
+  {
+    name: "recent_actions",
+    description: "Recent proposed/executed agent actions with status (audit).",
+    parameters: { type: "object", properties: { limit: { type: "number" } } },
+  },
+  {
+    name: "order_financial_history",
+    description:
+      "One order's dated financial events (payments, refunds, archive), cash allocation by collection date and review flags. Use for edited / re-archived / exchanged orders.",
+    parameters: {
+      type: "object",
+      properties: { order_number: { type: "string" } },
+      required: ["order_number"],
+    },
+  },
+  {
+    name: "collection_review",
+    description: "Orders whose collection needs review (flags). Optional flag filter.",
+    parameters: {
+      type: "object",
+      properties: { flag: { type: "string" }, limit: { type: "number" } },
+    },
+  },
+  {
+    name: "order_operations",
+    description:
+      "Live order operations: counts (awaiting confirmation, calls due, overdue callbacks, 12 attempts reached, confirmed awaiting shipping, shipped, open/urgent/overdue follow-ups, returns not back in the warehouse, sellable returns not restocked) plus the orders needing intervention today with their references.",
+    parameters: { type: "object", properties: { limit: { type: "number" } } },
+  },
+  {
+    name: "cancellation_report",
+    description:
+      "Cancellations, refusals and returns for orders created in a date range: totals and rate (denominator = orders created in range), before/after confirmation, after shipping, unreachable after 12 attempts, refusals with/without inspection, delivery failures by courier, shipping losses from cancellations/refusals (also in period_summary costs), most refused products, repeat refusers, confirmation success rate, average attempts and hours to confirm, per-employee calls. Old cancellations without a form record are 'unknown reason'.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: dateP,
+        to: dateP,
+        city: { type: "string" },
+        reason: { type: "string" },
+        shipping_company: { type: "string" },
+        sku: { type: "string" },
+      },
+      required: ["from", "to"],
     },
   },
   {
@@ -321,7 +475,7 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
     case "list_tasks": {
       const { data, error } = await c
         .from("cfo_tasks")
-        .select("id,kind,severity,title,detail,amount,due_date,status,source")
+        .select("*")
         .eq("status", a.status ?? "open")
         .order("due_date", { ascending: true, nullsFirst: false })
         .limit(50);
@@ -329,21 +483,74 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       return data;
     }
     case "create_task": {
+      if (!["reminder", "followup", "tech"].includes(a.kind))
+        throw new Error("kind must be reminder, followup or tech");
+      const base = {
+        kind: a.kind,
+        title: String(a.title).slice(0, 200),
+        detail: a.detail ?? null,
+        due_date: validDate(a.due_date) ? a.due_date : null,
+        amount: a.amount ?? null,
+        source: "agent",
+        severity: a.kind === "tech" || a.priority === "high" ? "warn" : "info",
+      };
+      const extra = {
+        priority: ["high", "medium", "low"].includes(a.priority) ? a.priority : "medium",
+        category: a.kind,
+        recurrence: ["daily", "weekly", "monthly"].includes(a.recurrence) ? a.recurrence : null,
+        related_type: a.related_type ?? null,
+        related_label: a.related_label ?? null,
+        recommended_action: a.recommended_action ?? null,
+      };
+      let res = await c
+        .from("cfo_tasks")
+        .insert({ ...base, ...extra })
+        .select("id")
+        .single();
+      // Before the task-inbox migration the extra columns do not exist yet.
+      if (res.error && /column|schema cache/i.test(res.error.message))
+        res = await c.from("cfo_tasks").insert(base).select("id").single();
+      if (res.error) throw new Error(res.error.message);
+      return { created_task_id: res.data.id };
+    }
+    case "update_task": {
+      const patch: Record<string, unknown> = {};
+      if (a.status) patch.status = a.status;
+      if (validDate(a.snooze_until)) patch.snoozed_until = a.snooze_until;
+      if (validDate(a.due_date)) patch.due_date = a.due_date;
+      if (!Object.keys(patch).length) throw new Error("nothing to change");
       const { data, error } = await c
         .from("cfo_tasks")
-        .insert({
-          kind: a.kind,
-          title: String(a.title).slice(0, 200),
-          detail: a.detail ?? null,
-          due_date: validDate(a.due_date) ? a.due_date : null,
-          amount: a.amount ?? null,
-          source: "agent",
-          severity: a.kind === "tech" ? "warn" : "info",
-        })
+        .update(patch)
+        .eq("id", a.task_id)
+        .select("id,status,due_date")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ?? { error: "task not found" };
+    }
+    case "create_watch_rule": {
+      const kinds = ["cheque_before", "kashier_delay", "stock_below", "cash_projection"];
+      if (!kinds.includes(a.kind)) throw new Error("unsupported watch rule");
+      const params = typeof a.params === "object" && a.params ? a.params : {};
+      if (a.kind === "stock_below" && !params.sku) throw new Error("stock_below needs params.sku");
+      const { data, error } = await c
+        .from("cfo_watch_rules")
+        .insert({ kind: a.kind, params, title: a.title ?? null })
         .select("id")
         .single();
       if (error) throw new Error(error.message);
-      return { created_task_id: data.id };
+      return {
+        created_watch_rule_id: data.id,
+        note: "checked by the scheduled monitor; alerts appear in the task inbox once per occurrence",
+      };
+    }
+    case "list_watch_rules": {
+      const { data, error } = await c
+        .from("cfo_watch_rules")
+        .select("id,kind,title,params,created_at")
+        .eq("active", true);
+      if (error) throw new Error(error.message);
+      return data;
     }
     case "business_rules": {
       let q = c
@@ -401,6 +608,72 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       if (error) throw new Error(error.message);
       return data;
     }
+    case "order_operations": {
+      const counts = await rpc(c, "order_ops_dashboard");
+      const { data: q, error } = await c
+        .from("order_ops_queue")
+        .select(
+          "order_number,customer_full_name,order_status,attempts,max_attempts,last_outcome,last_by,next_contact_at,needs_cancel_decision,in_confirmation,open_followups",
+        )
+        .in("order_status", ["New", "Ready", "Shipped"]);
+      if (error) throw new Error(error.message);
+      const now = Date.now();
+      const rows = (q ?? []) as any[];
+      const decision = rows.filter(
+        (r) => r.in_confirmation && (r.needs_cancel_decision || r.attempts >= r.max_attempts),
+      );
+      const due = rows.filter(
+        (r) =>
+          r.in_confirmation &&
+          !r.needs_cancel_decision &&
+          r.next_contact_at &&
+          Date.parse(r.next_contact_at) <= now,
+      );
+      const { data: fu } = await c
+        .from("order_followups")
+        .select(
+          "category,priority,status,next_followup_at,assigned_name,description,orders(order_number)",
+        )
+        .neq("status", "resolved");
+      const followups = ((fu ?? []) as any[]).filter(
+        (f) =>
+          f.priority === "urgent" ||
+          (f.next_followup_at && Date.parse(f.next_followup_at) < now) ||
+          !f.assigned_name,
+      );
+      const { data: ret } = await c
+        .from("order_returns")
+        .select("kind,status,created_at,orders(order_number)")
+        .in("status", ["awaiting_return", "sellable", "discrepancy"]);
+      const n = a.limit ?? 20;
+      return {
+        counts,
+        needs_cancel_decision: cap(decision, n),
+        calls_due_now: cap(due, n),
+        followups_needing_attention: cap(
+          followups.map((f) => ({ ...f, order_number: f.orders?.order_number, orders: undefined })),
+          n,
+        ),
+        returns_open: cap(
+          ((ret ?? []) as any[]).map((r) => ({
+            ...r,
+            order_number: r.orders?.order_number,
+            orders: undefined,
+          })),
+          n,
+        ),
+      };
+    }
+    case "cancellation_report":
+      return rpc(c, "order_cancellation_report", {
+        p_from: a.from,
+        p_to: a.to,
+        p_city: a.city ?? null,
+        p_reason: a.reason ?? null,
+        p_user: null,
+        p_shipping_company: a.shipping_company ?? null,
+        p_sku: a.sku ?? null,
+      });
     case "suppliers": {
       const { data, error } = await c.from("fin_supplier_balances").select("*");
       if (error) throw new Error(error.message);
