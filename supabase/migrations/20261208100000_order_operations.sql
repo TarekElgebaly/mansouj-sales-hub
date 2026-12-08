@@ -22,9 +22,9 @@ CREATE TABLE IF NOT EXISTS public.order_ops_settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO public.order_ops_settings (id) VALUES (true) ON CONFLICT DO NOTHING;
-ALTER TABLE public.order_ops_settings ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, UPDATE ON public.order_ops_settings TO authenticated;
 GRANT ALL ON public.order_ops_settings TO service_role;
+ALTER TABLE public.order_ops_settings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "ops settings read" ON public.order_ops_settings;
 CREATE POLICY "ops settings read" ON public.order_ops_settings FOR SELECT TO authenticated USING (true);
 DROP POLICY IF EXISTS "ops settings admin" ON public.order_ops_settings;
@@ -49,7 +49,7 @@ GRANT EXECUTE ON FUNCTION public.ops_staff() TO authenticated;
 -- ---------------------------------------------------------------- per-order ops state
 CREATE TABLE IF NOT EXISTS public.order_ops (
   order_id uuid PRIMARY KEY REFERENCES public.orders(id) ON DELETE CASCADE,
-  assigned_to uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  assigned_to uuid,
   assigned_name text,
   callback_at timestamptz,
   confirmed_at timestamptz,
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS public.order_contact_attempts (
                                             'cancel_requested','wrong_number','other')),
   notes text,
   callback_at timestamptz,
-  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  user_id uuid,
   user_name text,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (order_id, attempt_no)
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS public.order_followups (
   description text,
   priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal','high','urgent')),
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_progress','waiting_customer','waiting_courier','resolved')),
-  assigned_to uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  assigned_to uuid,
   assigned_name text,
   next_followup_at timestamptz,
   created_by uuid,
@@ -170,18 +170,41 @@ CREATE INDEX IF NOT EXISTS order_ops_audit_order_idx ON public.order_ops_audit (
 
 -- RLS: everyone signed in can read operational records (they hold no margins/costs
 -- beyond the order's own shipping charge); writes only through the functions below.
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY['order_ops','order_contact_attempts','order_followups','order_followup_notes',
-                           'order_cancellations','order_returns','order_ops_audit'] LOOP
-    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('GRANT SELECT ON public.%I TO authenticated', t);
-    EXECUTE format('GRANT ALL ON public.%I TO service_role', t);
-    EXECUTE format('DROP POLICY IF EXISTS "ops read" ON public.%I', t);
-    EXECUTE format('CREATE POLICY "ops read" ON public.%I FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL)', t);
-  END LOOP;
-END $$;
+GRANT SELECT ON public.order_ops TO authenticated;
+GRANT ALL ON public.order_ops TO service_role;
+ALTER TABLE public.order_ops ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_ops;
+CREATE POLICY "ops read" ON public.order_ops FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+GRANT SELECT ON public.order_contact_attempts TO authenticated;
+GRANT ALL ON public.order_contact_attempts TO service_role;
+ALTER TABLE public.order_contact_attempts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_contact_attempts;
+CREATE POLICY "ops read" ON public.order_contact_attempts FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+GRANT SELECT ON public.order_followups TO authenticated;
+GRANT ALL ON public.order_followups TO service_role;
+ALTER TABLE public.order_followups ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_followups;
+CREATE POLICY "ops read" ON public.order_followups FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+GRANT SELECT ON public.order_followup_notes TO authenticated;
+GRANT ALL ON public.order_followup_notes TO service_role;
+ALTER TABLE public.order_followup_notes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_followup_notes;
+CREATE POLICY "ops read" ON public.order_followup_notes FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+GRANT SELECT ON public.order_cancellations TO authenticated;
+GRANT ALL ON public.order_cancellations TO service_role;
+ALTER TABLE public.order_cancellations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_cancellations;
+CREATE POLICY "ops read" ON public.order_cancellations FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+GRANT SELECT ON public.order_returns TO authenticated;
+GRANT ALL ON public.order_returns TO service_role;
+ALTER TABLE public.order_returns ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_returns;
+CREATE POLICY "ops read" ON public.order_returns FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
+GRANT SELECT ON public.order_ops_audit TO authenticated;
+GRANT ALL ON public.order_ops_audit TO service_role;
+ALTER TABLE public.order_ops_audit ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "ops read" ON public.order_ops_audit;
+CREATE POLICY "ops read" ON public.order_ops_audit FOR SELECT TO authenticated USING (auth.uid() IS NOT NULL);
 GRANT USAGE ON SEQUENCE public.order_ops_audit_id_seq TO service_role;
 
 -- ---------------------------------------------------------------- audit trigger
@@ -206,15 +229,18 @@ BEGIN
   RETURN coalesce(NEW, OLD);
 END $$;
 
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY['order_ops','order_contact_attempts','order_followups','order_followup_notes',
-                           'order_cancellations','order_returns'] LOOP
-    EXECUTE format('DROP TRIGGER IF EXISTS %I ON public.%I', t || '_audit', t);
-    EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg()', t || '_audit', t);
-  END LOOP;
-END $$;
+DROP TRIGGER IF EXISTS order_ops_audit ON public.order_ops;
+CREATE TRIGGER order_ops_audit AFTER INSERT OR UPDATE OR DELETE ON public.order_ops FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg();
+DROP TRIGGER IF EXISTS order_contact_attempts_audit ON public.order_contact_attempts;
+CREATE TRIGGER order_contact_attempts_audit AFTER INSERT OR UPDATE OR DELETE ON public.order_contact_attempts FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg();
+DROP TRIGGER IF EXISTS order_followups_audit ON public.order_followups;
+CREATE TRIGGER order_followups_audit AFTER INSERT OR UPDATE OR DELETE ON public.order_followups FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg();
+DROP TRIGGER IF EXISTS order_followup_notes_audit ON public.order_followup_notes;
+CREATE TRIGGER order_followup_notes_audit AFTER INSERT OR UPDATE OR DELETE ON public.order_followup_notes FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg();
+DROP TRIGGER IF EXISTS order_cancellations_audit ON public.order_cancellations;
+CREATE TRIGGER order_cancellations_audit AFTER INSERT OR UPDATE OR DELETE ON public.order_cancellations FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg();
+DROP TRIGGER IF EXISTS order_returns_audit ON public.order_returns;
+CREATE TRIGGER order_returns_audit AFTER INSERT OR UPDATE OR DELETE ON public.order_returns FOR EACH ROW EXECUTE FUNCTION public.order_ops_audit_trg();
 
 -- ---------------------------------------------------------------- helpers
 CREATE OR REPLACE FUNCTION public.ops_require_write() RETURNS uuid
