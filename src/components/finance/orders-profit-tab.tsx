@@ -448,6 +448,21 @@ export function OrdersProfitTab() {
 
   const orderIds = useMemo(() => (orders ?? []).map((o) => o.id), [orders]);
 
+  // Cancelled Orders Shipping Loss per order (the same figure P&L and cash use).
+  const { data: shipLoss } = useQuery({
+    queryKey: ["orders-profit-shipping-loss"],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("fin_cancelled_shipping_loss_orders")
+        .select("order_id,loss,cost_source");
+      return new Map<string, { loss: number; source: string }>(
+        ((data ?? []) as any[]).map((r) => [
+          r.order_id,
+          { loss: Number(r.loss), source: r.cost_source },
+        ]),
+      );
+    },
+  });
   const { data: financeItems } = useQuery({
     queryKey: ["finance-order-items", orderIds],
     enabled: orderIds.length > 0,
@@ -530,7 +545,10 @@ export function OrdersProfitTab() {
             : orderItems.length
               ? knownCost
               : storedCost;
-        const shipping = financeNullable(o, "shipping_cost");
+        // A cancelled order carries only its recognised shipping loss (0 if it never shipped).
+        const shipping = cancelled
+          ? (shipLoss?.get(o.id)?.loss ?? 0)
+          : financeNullable(o, "shipping_cost");
         const packaging = financeNullable(o, "packaging_cost");
         const kashierFees = calculateKashierFees(o, selling ?? 0);
         const gross = selling === null || cost === null ? null : selling - cost;
@@ -556,7 +574,12 @@ export function OrdersProfitTab() {
           net,
         };
       });
-  }, [orders, financeItems, orderStatus, paidOnly, city, scope]);
+  }, [orders, financeItems, orderStatus, paidOnly, city, scope, shipLoss]);
+
+  const cancelledShippingLoss = useMemo(
+    () => rows.filter((r) => isCancelledOrder(r as any)).reduce((s, r) => s + (r.shipping ?? 0), 0),
+    [rows],
+  );
 
   const totals = useMemo(() => {
     const t = { selling: 0, cost: 0, gross: 0, shipping: 0, packaging: 0, kashierFees: 0, net: 0 };
@@ -620,6 +643,12 @@ export function OrdersProfitTab() {
 
       <Card className="mt-4">
         <CardContent className="p-0">
+          {cancelledShippingLoss > 0 && (
+            <div className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              Cancelled Orders Shipping Loss · خسارة شحن الأوردرات الملغية:{" "}
+              {egp(cancelledShippingLoss)} (in Net below)
+            </div>
+          )}
           {missingCostRows.length > 0 && (
             <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {missingCostRows.length} orders have missing item costs. Gross Profit and Net Profit

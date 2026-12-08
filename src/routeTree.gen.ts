@@ -52,9 +52,12 @@ import { Route as ApiCfoInvoiceFileRouteImport } from './routes/api/cfo/invoice-
 import { Route as ApiCfoInvoiceExtractRouteImport } from './routes/api/cfo/invoice-extract'
 import { Route as ApiCfoAgentRouteImport } from './routes/api/cfo/agent'
 import { Route as ApiCfoActionsRouteImport } from './routes/api/cfo/actions'
+import { Route as ApiBostaSendRouteImport } from './routes/api/bosta/send'
+import { Route as ApiBostaManageRouteImport } from './routes/api/bosta/manage'
 import { Route as ApiAuthEnsureSignupProfileRouteImport } from './routes/api/auth/ensure-signup-profile'
 import { Route as ApiWorkflowsWorkflowIdStepsRouteImport } from './routes/api/workflows/$workflowId/steps'
 import { Route as ApiPublicInventoryFlushRefreshQueueRouteImport } from './routes/api/public/inventory/flush-refresh-queue'
+import { Route as ApiPublicBostaWebhookRouteImport } from './routes/api/public/bosta/webhook'
 import { Route as ApiPublicShopifyWebhooksOrdersUpdatedRouteImport } from './routes/api/public/shopify/webhooks/orders-updated'
 import { Route as ApiPublicShopifyWebhooksOrdersCreateRouteImport } from './routes/api/public/shopify/webhooks/orders-create'
 import { Route as ApiPublicShopifyWebhooksOrdersCancelledRouteImport } from './routes/api/public/shopify/webhooks/orders-cancelled'
@@ -293,6 +296,16 @@ const ApiCfoActionsRoute = ApiCfoActionsRouteImport.update({
   path: '/api/cfo/actions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBostaSendRoute = ApiBostaSendRouteImport.update({
+  id: '/api/bosta/send',
+  path: '/api/bosta/send',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBostaManageRoute = ApiBostaManageRouteImport.update({
+  id: '/api/bosta/manage',
+  path: '/api/bosta/manage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthEnsureSignupProfileRoute =
   ApiAuthEnsureSignupProfileRouteImport.update({
     id: '/api/auth/ensure-signup-profile',
@@ -311,6 +324,11 @@ const ApiPublicInventoryFlushRefreshQueueRoute =
     path: '/api/public/inventory/flush-refresh-queue',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicBostaWebhookRoute = ApiPublicBostaWebhookRouteImport.update({
+  id: '/api/public/bosta/webhook',
+  path: '/api/public/bosta/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicShopifyWebhooksOrdersUpdatedRoute =
   ApiPublicShopifyWebhooksOrdersUpdatedRouteImport.update({
     id: '/api/public/shopify/webhooks/orders-updated',
@@ -356,6 +374,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/bosta/manage': typeof ApiBostaManageRoute
+  '/api/bosta/send': typeof ApiBostaSendRoute
   '/api/cfo/actions': typeof ApiCfoActionsRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
@@ -386,6 +406,7 @@ export interface FileRoutesByFullPath {
   '/api/shopify/sync-products': typeof ApiShopifySyncProductsRoute
   '/api/shopify/sync-status': typeof ApiShopifySyncStatusRoute
   '/api/shopify/test-connection': typeof ApiShopifyTestConnectionRoute
+  '/api/public/bosta/webhook': typeof ApiPublicBostaWebhookRoute
   '/api/public/inventory/flush-refresh-queue': typeof ApiPublicInventoryFlushRefreshQueueRoute
   '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
   '/api/public/shopify/webhooks/fulfillments-create': typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
@@ -408,6 +429,8 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/bosta/manage': typeof ApiBostaManageRoute
+  '/api/bosta/send': typeof ApiBostaSendRoute
   '/api/cfo/actions': typeof ApiCfoActionsRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
@@ -438,6 +461,7 @@ export interface FileRoutesByTo {
   '/api/shopify/sync-products': typeof ApiShopifySyncProductsRoute
   '/api/shopify/sync-status': typeof ApiShopifySyncStatusRoute
   '/api/shopify/test-connection': typeof ApiShopifyTestConnectionRoute
+  '/api/public/bosta/webhook': typeof ApiPublicBostaWebhookRoute
   '/api/public/inventory/flush-refresh-queue': typeof ApiPublicInventoryFlushRefreshQueueRoute
   '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
   '/api/public/shopify/webhooks/fulfillments-create': typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
@@ -462,6 +486,8 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/shopify': typeof AuthenticatedShopifyRoute
   '/api/auth/ensure-signup-profile': typeof ApiAuthEnsureSignupProfileRoute
+  '/api/bosta/manage': typeof ApiBostaManageRoute
+  '/api/bosta/send': typeof ApiBostaSendRoute
   '/api/cfo/actions': typeof ApiCfoActionsRoute
   '/api/cfo/agent': typeof ApiCfoAgentRoute
   '/api/cfo/invoice-extract': typeof ApiCfoInvoiceExtractRoute
@@ -492,6 +518,7 @@ export interface FileRoutesById {
   '/api/shopify/sync-products': typeof ApiShopifySyncProductsRoute
   '/api/shopify/sync-status': typeof ApiShopifySyncStatusRoute
   '/api/shopify/test-connection': typeof ApiShopifyTestConnectionRoute
+  '/api/public/bosta/webhook': typeof ApiPublicBostaWebhookRoute
   '/api/public/inventory/flush-refresh-queue': typeof ApiPublicInventoryFlushRefreshQueueRoute
   '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
   '/api/public/shopify/webhooks/fulfillments-create': typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
@@ -516,6 +543,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/bosta/manage'
+    | '/api/bosta/send'
     | '/api/cfo/actions'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
@@ -546,6 +575,7 @@ export interface FileRouteTypes {
     | '/api/shopify/sync-products'
     | '/api/shopify/sync-status'
     | '/api/shopify/test-connection'
+    | '/api/public/bosta/webhook'
     | '/api/public/inventory/flush-refresh-queue'
     | '/api/workflows/$workflowId/steps'
     | '/api/public/shopify/webhooks/fulfillments-create'
@@ -568,6 +598,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/bosta/manage'
+    | '/api/bosta/send'
     | '/api/cfo/actions'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
@@ -598,6 +630,7 @@ export interface FileRouteTypes {
     | '/api/shopify/sync-products'
     | '/api/shopify/sync-status'
     | '/api/shopify/test-connection'
+    | '/api/public/bosta/webhook'
     | '/api/public/inventory/flush-refresh-queue'
     | '/api/workflows/$workflowId/steps'
     | '/api/public/shopify/webhooks/fulfillments-create'
@@ -621,6 +654,8 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/shopify'
     | '/api/auth/ensure-signup-profile'
+    | '/api/bosta/manage'
+    | '/api/bosta/send'
     | '/api/cfo/actions'
     | '/api/cfo/agent'
     | '/api/cfo/invoice-extract'
@@ -651,6 +686,7 @@ export interface FileRouteTypes {
     | '/api/shopify/sync-products'
     | '/api/shopify/sync-status'
     | '/api/shopify/test-connection'
+    | '/api/public/bosta/webhook'
     | '/api/public/inventory/flush-refresh-queue'
     | '/api/workflows/$workflowId/steps'
     | '/api/public/shopify/webhooks/fulfillments-create'
@@ -665,6 +701,8 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiAuthEnsureSignupProfileRoute: typeof ApiAuthEnsureSignupProfileRoute
+  ApiBostaManageRoute: typeof ApiBostaManageRoute
+  ApiBostaSendRoute: typeof ApiBostaSendRoute
   ApiCfoActionsRoute: typeof ApiCfoActionsRoute
   ApiCfoAgentRoute: typeof ApiCfoAgentRoute
   ApiCfoInvoiceExtractRoute: typeof ApiCfoInvoiceExtractRoute
@@ -695,6 +733,7 @@ export interface RootRouteChildren {
   ApiShopifySyncProductsRoute: typeof ApiShopifySyncProductsRoute
   ApiShopifySyncStatusRoute: typeof ApiShopifySyncStatusRoute
   ApiShopifyTestConnectionRoute: typeof ApiShopifyTestConnectionRoute
+  ApiPublicBostaWebhookRoute: typeof ApiPublicBostaWebhookRoute
   ApiPublicInventoryFlushRefreshQueueRoute: typeof ApiPublicInventoryFlushRefreshQueueRoute
   ApiWorkflowsWorkflowIdStepsRoute: typeof ApiWorkflowsWorkflowIdStepsRoute
   ApiPublicShopifyWebhooksFulfillmentsCreateRoute: typeof ApiPublicShopifyWebhooksFulfillmentsCreateRoute
@@ -1007,6 +1046,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCfoActionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bosta/send': {
+      id: '/api/bosta/send'
+      path: '/api/bosta/send'
+      fullPath: '/api/bosta/send'
+      preLoaderRoute: typeof ApiBostaSendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bosta/manage': {
+      id: '/api/bosta/manage'
+      path: '/api/bosta/manage'
+      fullPath: '/api/bosta/manage'
+      preLoaderRoute: typeof ApiBostaManageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/ensure-signup-profile': {
       id: '/api/auth/ensure-signup-profile'
       path: '/api/auth/ensure-signup-profile'
@@ -1026,6 +1079,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/inventory/flush-refresh-queue'
       fullPath: '/api/public/inventory/flush-refresh-queue'
       preLoaderRoute: typeof ApiPublicInventoryFlushRefreshQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/bosta/webhook': {
+      id: '/api/public/bosta/webhook'
+      path: '/api/public/bosta/webhook'
+      fullPath: '/api/public/bosta/webhook'
+      preLoaderRoute: typeof ApiPublicBostaWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/shopify/webhooks/orders-updated': {
@@ -1100,6 +1160,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiAuthEnsureSignupProfileRoute: ApiAuthEnsureSignupProfileRoute,
+  ApiBostaManageRoute: ApiBostaManageRoute,
+  ApiBostaSendRoute: ApiBostaSendRoute,
   ApiCfoActionsRoute: ApiCfoActionsRoute,
   ApiCfoAgentRoute: ApiCfoAgentRoute,
   ApiCfoInvoiceExtractRoute: ApiCfoInvoiceExtractRoute,
@@ -1137,6 +1199,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShopifySyncProductsRoute: ApiShopifySyncProductsRoute,
   ApiShopifySyncStatusRoute: ApiShopifySyncStatusRoute,
   ApiShopifyTestConnectionRoute: ApiShopifyTestConnectionRoute,
+  ApiPublicBostaWebhookRoute: ApiPublicBostaWebhookRoute,
   ApiPublicInventoryFlushRefreshQueueRoute:
     ApiPublicInventoryFlushRefreshQueueRoute,
   ApiWorkflowsWorkflowIdStepsRoute: ApiWorkflowsWorkflowIdStepsRoute,

@@ -107,9 +107,7 @@ export function ProfitLossTab() {
   const breakdown = [
     { label: "Payroll", amount: payroll },
     ...EXPENSE_CATEGORIES.map((c) => ({ label: c, amount: byCategory[c] })),
-    ...(cancelLoss
-      ? [{ label: "Shipping on cancelled / refused orders", amount: cancelLoss }]
-      : []),
+    ...(cancelLoss ? [{ label: "Cancelled Orders Shipping Loss", amount: cancelLoss }] : []),
   ];
   const grandTotal = operatingExpenses;
 

@@ -30,6 +30,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { egp, fmtDateTime } from "@/lib/format";
 import { exportCsv, exportXlsx } from "@/lib/export-table";
+import { BulkBostaButton, useBostaShipments } from "./bosta-panel";
+import { BOSTA_STATES } from "@/lib/bosta";
 import {
   CALL_OUTCOMES,
   CANCEL_REASONS_AFTER,
@@ -727,6 +729,7 @@ export function ShippingTab({
   const [f, setF] = useState<"ready" | "shipped">(
     (initialFilter as any) === "shipped" ? "shipped" : "ready",
   );
+  const [sel, setSel] = useState<Set<string>>(new Set());
   useEffect(() => {
     if (initialFilter === "shipped" || initialFilter === "ready") setF(initialFilter);
   }, [initialFilter]);
@@ -737,6 +740,19 @@ export function ShippingTab({
     a.order_number < b.order_number ? 1 : -1,
   );
   const ids = list.map((r) => r.order_id);
+  const { data: bosta } = useBostaShipments(ids);
+  const sendable = (id: string) => {
+    const s = bosta?.get(id);
+    return !s || s.status === "failed" || s.status === "voided";
+  };
+  const selected = [...sel].filter((id) => ids.includes(id) && sendable(id));
+  const toggle = (id: string) =>
+    setSel((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   return (
     <div className="space-y-3" dir="rtl">
       <Chips
@@ -748,37 +764,79 @@ export function ShippingTab({
         ]}
         counts={{ ready: ready.length, shipped: shipped.length }}
       />
+      {f === "ready" && list.length > 0 && (
+        <div className="flex items-center justify-between gap-2" data-no-swipe>
+          <button
+            type="button"
+            className="text-xs underline text-muted-foreground"
+            onClick={() => setSel(new Set(ids.filter(sendable)))}
+          >
+            اختار كل اللي لسه متبعتش
+          </button>
+          <BulkBostaButton orderIds={selected} onDone={() => setSel(new Set())} />
+        </div>
+      )}
       {list.length === 0 && (
         <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
           مفيش أوردرات هنا.
         </div>
       )}
-      {list.map((r) => (
-        <div
-          key={r.order_id}
-          onClick={() => onOpen(r.order_id, ids)}
-          className="rounded-xl border bg-card p-3 cursor-pointer hover:bg-muted/30"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-sm font-semibold">
-                {r.order_number} <span className="font-normal">{r.customer_full_name}</span>
+      {list.map((r) => {
+        const s = bosta?.get(r.order_id);
+        return (
+          <div
+            key={r.order_id}
+            onClick={() => onOpen(r.order_id, ids)}
+            className="rounded-xl border bg-card p-3 cursor-pointer hover:bg-muted/30"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                {f === "ready" && (
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4"
+                    disabled={!sendable(r.order_id)}
+                    checked={sel.has(r.order_id)}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={() => toggle(r.order_id)}
+                  />
+                )}
+                <div>
+                  <div className="text-sm font-semibold">
+                    {r.order_number} <span className="font-normal">{r.customer_full_name}</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {r.city ?? "—"} {r.area ? `· ${r.area}` : ""} ·{" "}
+                    {egp(Number(r.total_selling_price ?? 0))} · {r.payment_gateway ?? "—"}
+                  </div>
+                </div>
               </div>
-              <div className="text-xs text-muted-foreground">
-                {r.city ?? "—"} {r.area ? `· ${r.area}` : ""} ·{" "}
-                {egp(Number(r.total_selling_price ?? 0))} · {r.payment_gateway ?? "—"}
-              </div>
+              <ContactButtons phone={r.phone} second={r.second_phone} />
             </div>
-            <ContactButtons phone={r.phone} second={r.second_phone} />
+            <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
+              <Badge variant="secondary">{r.order_status}</Badge>
+              {s?.status === "created" && (
+                <Badge variant="outline">
+                  بوسطة {s.tracking_number}
+                  {s.last_state != null ? ` · ${BOSTA_STATES[s.last_state] ?? s.last_state}` : ""}
+                </Badge>
+              )}
+              {s?.status === "unknown" && (
+                <Badge variant="destructive">بوسطة: نتيجة غير مؤكدة</Badge>
+              )}
+              {s?.status === "failed" && (
+                <Badge variant="destructive">بوسطة: فشل — افتح الأوردر</Badge>
+              )}
+              {s?.cost_status === "pending" && (
+                <Badge variant="outline">تكلفة الشحن الفعلية لسه</Badge>
+              )}
+              {r.open_followups > 0 && (
+                <Badge variant="outline">متابعة مفتوحة {r.open_followups}</Badge>
+              )}
+            </div>
           </div>
-          <div className="mt-1 flex gap-1.5 text-xs">
-            <Badge variant="secondary">{r.order_status}</Badge>
-            {r.open_followups > 0 && (
-              <Badge variant="outline">متابعة مفتوحة {r.open_followups}</Badge>
-            )}
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -954,6 +1012,13 @@ export function CancellationAnalytics() {
             النسب على عدد الأوردرات المعمولة في الفترة ({data.orders}). الإلغاءات القديمة اللي ملهاش
             استمارة بتظهر "سبب غير معروف" ومش بنخمّن سببها.
           </div>
+          <Block
+            title="خسارة شحن الأوردرات الملغية · Cancelled Orders Shipping Loss"
+            rows={(data.shipping_loss_orders ?? []).map((r: any) => [
+              `${r.order_number} · ${r.reason ? cancelReasonLabel(r.reason) : r.tracking ? "رفض (بوسطة)" : "—"}`,
+              `${egp(Number(r.loss))} · ${r.source === "bosta_verified" ? "بوسطة فعلي" : r.source === "bosta_pending" ? "200 مستني بوسطة" : "استمارة"}`,
+            ])}
+          />
           <Block
             title="حسب السبب"
             rows={Object.entries(data.by_reason ?? {}).map(([k, v]) => [
