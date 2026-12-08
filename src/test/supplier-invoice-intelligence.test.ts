@@ -13,7 +13,12 @@ import { purchasePdf, purchaseSheets, docFromAction } from "@/lib/purchase-docs"
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Shopify push is mocked: tests never touch real stock.
 const pushed: string[] = [];
+const counts: any[] = [];
 vi.mock("@/lib/receipt-push.server", () => ({
+  setShopifyStock: vi.fn(async (_db: any, items: any[]) => {
+    counts.push(items);
+    return { ok: true, results: items.map((i) => ({ sku: i.sku, before: 10, counted: i.counted, after: i.counted, status: "verified" })) };
+  }),
   pushReceiptToShopify: vi.fn(async (db: any, receiptId: string) => {
     pushed.push(receiptId);
     const lines = db._t.fin_inventory_receipt_lines.filter((l: any) => l.receipt_id === receiptId);
@@ -319,5 +324,20 @@ describe("post_purchase_draft (one approval card)", () => {
     expect(t.fin_supplier_size_rules[0]).toMatchObject({ from_size: "250x270", sku: "Duvet-240", to_size: "240x260" });
     expect(t.fin_supplier_approved_prices.find((x) => x.sku === "Duvet-220").unit_cost).toBe(2800);
     await expect(proposeAction(ctx, "supplier_knowledge", { supplier: "Cloudy", size_rule: { product_keyword: "ريش", sku: "Duvet-F999" } }, null)).rejects.toThrow(/live/);
+  });
+});
+
+describe("stock_count", () => {
+  it("previews the physical count and sets Shopify only after approval", async () => {
+    const { db } = fakeDb(seed());
+    const ctx = { db, admin: db, userId: "u1" };
+    const p: any = await proposeAction(ctx, "stock_count", { items: [{ sku: "Duvet-F240", counted: 6 }, { sku: "Duvet-F220", counted: 0 }] }, null);
+    expect(p.preview.impact.map((i: any) => [i.before, i.after])).toEqual([[10, 6], [5, 0]]);
+    expect(counts).toHaveLength(0);
+    const r: any = await executeAction(ctx, p.action_id);
+    expect(r.ok).toBe(true);
+    expect(counts[0].map((i: any) => [i.sku, i.counted, i.inventory_item_id])).toEqual([["Duvet-F240", 6, "ii-Duvet-F240"], ["Duvet-F220", 0, "ii-Duvet-F220"]]);
+    await expect(proposeAction(ctx, "stock_count", { items: [{ sku: "Duvet-X", counted: 1 }] }, null)).rejects.toThrow(/live/);
+    await expect(proposeAction(ctx, "stock_count", { items: [{ sku: "Duvet-F240", counted: -1 }] }, null)).rejects.toThrow(/whole number/);
   });
 });

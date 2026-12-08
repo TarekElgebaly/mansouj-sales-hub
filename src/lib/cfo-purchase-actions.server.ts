@@ -23,7 +23,7 @@ import {
   type Kind,
   type Preview,
 } from "@/lib/cfo-actions.server";
-import { pushReceiptToShopify } from "@/lib/receipt-push.server";
+import { pushReceiptToShopify, setShopifyStock } from "@/lib/receipt-push.server";
 import { applyCorrections, loadPurchaseDraft, totals } from "@/lib/purchase-draft.server";
 import { normKey, supplierKey } from "@/lib/supplier-utils";
 import { normSize } from "@/lib/supplier-invoice.server";
@@ -117,6 +117,76 @@ async function recordPayment(db: any, p: any, purchaseId: string, actionId: stri
 }
 
 export const PURCHASE_KINDS: Record<string, Kind> = {
+  stock_count: {
+    describe:
+      "Set Shopify stock to a physical count the owner gives (e.g. 'feather duvets: only 6 of 240x260, none of the other sizes'). Reads the live quantity right before, applies the difference once (reason correction) and re-reads Shopify to verify. Use for counts and corrections, NOT for goods arriving from a supplier (that is the receipt inside post_purchase_draft / inventory_receipt). Selling prices never change.",
+    parameters: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { sku: { type: "string" }, counted: { type: "number" } },
+            required: ["sku", "counted"],
+          },
+        },
+        note: { type: "string" },
+      },
+      required: ["items"],
+    },
+    async plan({ db }, p) {
+      const items = (p.items ?? []) as Array<{ sku: string; counted: number }>;
+      need(items.length, "No items to count");
+      need(new Set(items.map((i) => i.sku)).size === items.length, "A SKU is listed twice");
+      const live = await liveVariants(
+        db,
+        items.map((i) => i.sku),
+      );
+      const out = items.map((i) => {
+        const v = live.filter((x: any) => x.sku === i.sku);
+        need(v.length === 1, `SKU ${i.sku} is not exactly one live Shopify variant`);
+        const c = num(i.counted);
+        need(Number.isInteger(c) && c >= 0, `${i.sku}: count must be a whole number ≥ 0`);
+        need(v[0].inventory_item_id, `${i.sku} is not linked to a Shopify inventory item`);
+        return {
+          sku: i.sku,
+          inventory_item_id: String(v[0].inventory_item_id),
+          name: `${v[0].product_name} ${v[0].size ?? v[0].variant_name ?? ""}`.trim(),
+          counted: c,
+          before: Number(v[0].available_quantity ?? v[0].current_inventory ?? 0),
+        };
+      });
+      const changed = out.filter((o) => o.before !== o.counted);
+      return {
+        params: { items: out, note: p.note ?? null, date: today() },
+        dedupe: `stockcount:${today()}:${hash(JSON.stringify(out.map((o) => [o.sku, o.counted])))}`,
+        preview: {
+          title: `جرد مخزون · ${out.length} صنف`,
+          lines: [
+            ...out.map((o) => `${o.sku} (${o.name}): ${o.before} ← ${o.counted}`),
+            "الرقم الفعلي على Shopify بيتقري تاني لحظة التنفيذ والفرق بيتطبق مرة واحدة",
+            p.note ? `ملاحظة: ${p.note}` : "",
+          ].filter(Boolean),
+          impact: out.map((o) => ({
+            label: `مخزون ${o.sku} على Shopify`,
+            before: o.before,
+            after: o.counted,
+            change: o.counted - o.before,
+          })),
+          warnings: changed.length ? [] : ["كل الأرقام مطابقة بالفعل: مفيش تغيير"],
+        },
+      };
+    },
+    async execute({ db, admin }, p, id) {
+      const r = await setShopifyStock(admin ?? db, p.items, `gid://mansouj/StockCount/${id}`);
+      need(r.results.length, r.error ?? "Shopify stock count failed");
+      if (!r.ok && !r.results.some((x) => x.status === "verified"))
+        throw new Error(r.error ?? JSON.stringify(r.results));
+      return { result: { shopify: r }, links: [{ label: "المخزون", href: "/inventory" }] };
+    },
+  },
+
   post_purchase_draft: {
     describe:
       "Post an uploaded supplier invoice DRAFT (see purchase_draft) as ONE approval: apply the owner's corrections (SKU choice, quantity, unit cost, remove line), merge lines with the same SKU and cost, check duplicates and that every SKU is exactly one live Shopify variant, update the supplier account, record the payment (credit, cash/bank/instapay full or partial, cheque), optionally record the physical receipt and add the quantities to Shopify once (verified), and remember the supplier wording -> SKU (and, if asked, the approved unit prices). Re-propose with new corrections when the owner changes something.",
