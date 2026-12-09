@@ -23,6 +23,13 @@ const APP_URL = (
 export const WEBHOOK_PATH = "/api/public/bosta/webhook";
 export const WEBHOOK_HEADER = "x-mansouj-token";
 
+/** Bosta dates come as JS Date strings ("Mon Dec 07 2026 18:37:00 GMT+0000 (...)") or ISO. */
+export function toIso(v: unknown): string | null {
+  if (v == null || v === "") return null;
+  const t = typeof v === "number" ? v : Date.parse(String(v).replace(/\s*\(.*\)\s*$/, ""));
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
 export const bostaConfigured = () => !!process.env.BOSTA_API_KEY;
 
 type BostaResult = { ok: boolean; status: number; json: any; network?: boolean; error?: string };
@@ -380,14 +387,14 @@ export async function linkExistingShipment(
       cod_amount: Number(d?.cod ?? 0),
       submitted_by: user.id,
       submitted_by_name: `${user.name} (linked)`,
-      created_in_bosta_at: d?.createdAt ?? null,
+      created_in_bosta_at: toIso(d?.createdAt),
       response: { linked_existing: true, matched_by: refOk ? "reference" : "phone" },
     })
     .select("id,tracking_number")
     .single();
   if (error) return { ok: false, error: error.message };
   const { state, exceptionCode } = detailState(d);
-  const ts = Date.parse(d?.updatedAt ?? "") || Date.now();
+  const ts = Date.parse(toIso(d?.updatedAt) ?? "") || Date.now();
   if (state === 46 && exceptionCode === 8)
     await db.rpc("bosta_record_event", {
       p: { _id: d?._id, trackingNumber: trk, state: 47, exceptionCode: 8, timeStamp: ts - 1000 },
@@ -520,7 +527,7 @@ export async function runBostaSync(db: any) {
           trackingNumber: s.tracking_number,
           state: 47,
           exceptionCode: 8,
-          timeStamp: (Date.parse(d?.updatedAt ?? "") || Date.now()) - 1000,
+          timeStamp: (Date.parse(toIso(d?.updatedAt) ?? "") || Date.now()) - 1000,
         },
         p_source: "poll",
       });
@@ -531,7 +538,7 @@ export async function runBostaSync(db: any) {
         trackingNumber: s.tracking_number,
         state,
         exceptionCode: state === 47 ? exceptionCode : null,
-        timeStamp: Date.parse(d?.updatedAt ?? "") || undefined,
+        timeStamp: Date.parse(toIso(d?.updatedAt) ?? "") || undefined,
       },
       p_source: "poll",
     });
