@@ -160,6 +160,10 @@ describe("supplier invoice intelligence", () => {
 });
 
 // ---------------------------------------------------------------- action flow
+const DEFAULTS: Record<string, Record<string, unknown>> = {
+  fin_inventory_receipt_lines: { shopify_status: "pending" },
+};
+const NOT_NULL: Record<string, string[]> = { fin_inventory_receipt_lines: ["shopify_status"] };
 function fakeDb(seed: Record<string, any[]>) {
   const t: Record<string, any[]> = JSON.parse(JSON.stringify(seed));
   let n = 0;
@@ -172,7 +176,18 @@ function fakeDb(seed: Record<string, any[]>) {
     const run = () => {
       let res = t[table].filter((r) => filters.every((f) => f(r)));
       if (op === "insert") {
-        const items = (Array.isArray(payload) ? payload : [payload]).map((p: any) => ({ id: `id${++n}`, ...p }));
+        // like PostgREST: a bulk insert uses the union of keys; a key missing in one row is NULL
+        // there (column defaults apply only when no row has the key), then NOT NULL is checked
+        const rows = Array.isArray(payload) ? payload : [payload];
+        const keys = Array.from(new Set(rows.flatMap((r: any) => Object.keys(r))));
+        const items = rows.map((p: any) => {
+          const row: any = { id: `id${++n}` };
+          for (const k of keys) row[k] = k in p ? p[k] : null;
+          for (const [k, v] of Object.entries(DEFAULTS[table] ?? {})) if (!keys.includes(k)) row[k] = v;
+          return row;
+        });
+        const bad = (NOT_NULL[table] ?? []).find((k) => items.some((r: any) => r[k] == null));
+        if (bad) return { data: null, error: { message: `null value in column "${bad}" of relation "${table}" violates not-null constraint` } };
         t[table].push(...items);
         res = items;
       } else if (op === "upsert") {
@@ -452,5 +467,27 @@ describe("second real reading: sizes read right-to-left, supplier not printed", 
     const r: any = await executeAction(ctx, p.action_id);
     expect(r.ok).toBe(true);
     expect(t.fin_purchases.find((x) => x.id === "A")).toMatchObject({ status: "open", supplier_id: CLOUDY, supplier: "Cloudy", amount: 168920 });
+  });
+});
+
+describe("receipt for a posted invoice (finishing the real Cloudy invoice)", () => {
+  it("receives the remaining quantities, adds microfiber to Shopify and skips feather", async () => {
+    const s: any = seed();
+    s.fin_purchases = [{ id: "P", supplier: "Cloudy", supplier_id: CLOUDY, invoice_number: "500+502", status: "open", amount: 168920 }];
+    s.fin_purchase_lines = [
+      ["Duvet-240", 20, 3097], ["Duvet-F240", 5, 5796], ["Duvet-220", 15, 2750], ["Duvet-180", 15, 2450],
+    ].map(([sku, q, c]: any, i) => ({ id: `PL${i}`, purchase_id: "P", sku, inventory_item_id: `ii-${sku}`, quantity: q, unit_cost: c, line_total: q * c }));
+    s.fin_purchase_line_receipts = [];
+    const { db, t } = fakeDb(s);
+    const ctx = { db, admin: db, userId: "u1" };
+    const before = pushed.length;
+    const p: any = await proposeAction(ctx, "inventory_receipt", { supplier: "Cloudy", invoice_number: "500+502", all_remaining: true, push_to_shopify: true, skip_push_skus: ["Duvet-F240"] }, null);
+    expect(p.preview.lines.join(" ")).toContain("ما عدا Duvet-F240");
+    const r: any = await executeAction(ctx, p.action_id);
+    expect(r.ok).toBe(true);
+    expect(t.fin_inventory_receipt_lines.map((l) => [l.sku, l.quantity, l.shopify_status])).toEqual([
+      ["Duvet-240", 20, "pending"], ["Duvet-F240", 5, "skipped"], ["Duvet-220", 15, "pending"], ["Duvet-180", 15, "pending"],
+    ]);
+    expect(pushed.length).toBe(before + 1);
   });
 });

@@ -741,8 +741,14 @@ export const ACTION_KINDS: Record<string, Kind> = {
           },
         },
         all_remaining: { type: "boolean" },
-        update_costs: { type: "boolean" },
+        update_costs: { type: "boolean", description: "ONLY if the owner asks" },
         push_to_shopify: { type: "boolean" },
+        skip_push_skus: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "SKUs received but NOT added to Shopify because the owner says they are already counted in stock",
+        },
       },
       required: ["supplier", "invoice_number"],
     },
@@ -800,14 +806,20 @@ export const ACTION_KINDS: Record<string, Kind> = {
           lines: out,
           update_costs: !!p.update_costs,
           push: !!p.push_to_shopify,
+          skip_push_skus: ((p.skip_push_skus ?? []) as string[]).filter((k) =>
+            out.some((x: any) => x.sku === k),
+          ),
         },
-        dedupe: `receipt:${inv.id}:${date}:${out.map((x: any) => `${x.sku}=${x.quantity}`).join(",")}`,
+        dedupe: `receipt:${inv.id}:${date}:${out.map((x: any) => `${x.sku}=${x.quantity}`).join(",")}:${p.push_to_shopify ? "push" : "nopush"}:${(p.skip_push_skus ?? []).join(",")}`,
         preview: {
           title: `استلام بضاعة فاتورة ${inv.invoice_number} · ${out.reduce((s2: number, x: any) => s2 + x.quantity, 0)} قطعة`,
           lines: [
             ...out.slice(0, 12).map((x: any) => `${x.sku}: +${x.quantity}`),
             out.length > 12 ? `… و${out.length - 12} صنف` : "",
             p.push_to_shopify ? "هتتضاف لمخزون Shopify مرة واحدة" : "مش هتتضاف لـ Shopify دلوقتي",
+            (p.skip_push_skus ?? []).length
+              ? `ما عدا ${(p.skip_push_skus as string[]).join("، ")} (متعدّ في المخزون قبل كده)`
+              : "",
             p.update_costs ? "تكلفة الإحلال في Shopify تتحدث بسعر الفاتورة" : "",
           ].filter(Boolean),
           impact: [],
@@ -821,9 +833,15 @@ export const ACTION_KINDS: Record<string, Kind> = {
         .select("id")
         .single();
       if (error) throw new Error(error.message);
-      const { error: e2 } = await db
-        .from("fin_inventory_receipt_lines")
-        .insert(p.lines.map((l: any) => ({ ...l, receipt_id: r.id })));
+      const { error: e2 } = await db.from("fin_inventory_receipt_lines").insert(
+        p.lines.map((l: any) => ({
+          ...l,
+          receipt_id: r.id,
+          ...((p.skip_push_skus ?? []).includes(l.sku)
+            ? { shopify_status: "skipped", shopify_error: "already counted in stock (owner)" }
+            : { shopify_status: "pending", shopify_error: null }),
+        })),
+      );
       if (e2) throw new Error(e2.message);
       let push = null;
       if (p.push) push = await pushReceiptToShopify(admin, r.id);

@@ -617,7 +617,8 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
         );
       const payment_id = await recordPayment(db, p, p.purchase_id, id);
 
-      let receipt_id = null;
+      let receipt_id: string | null = null;
+      let receipt_error: string | null = null;
       let shopify: any = null;
       let verification: any[] = [];
       if (p.receive.now) {
@@ -630,8 +631,11 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
           })
           .select("id")
           .single();
-        if (e2) throw new Error(`invoice posted, receipt failed: ${e2.message}`);
-        receipt_id = r.id;
+        if (e2) receipt_error = e2.message;
+        else receipt_id = r.id;
+      }
+      if (p.receive.now && receipt_id) {
+        const r = { id: receipt_id };
         const { error: e3 } = await db.from("fin_inventory_receipt_lines").insert(
           p.lines.map((l: any) => ({
             receipt_id: r.id,
@@ -640,13 +644,18 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
             inventory_item_id: l.inventory_item_id,
             quantity: l.quantity,
             unit_cost: l.unit_cost,
+            // every row carries the same columns: a bulk insert fills a missing key with NULL
             ...((p.receive.skip_push_skus ?? []).includes(l.sku)
               ? { shopify_status: "skipped", shopify_error: "already counted in stock (owner)" }
-              : {}),
+              : { shopify_status: "pending", shopify_error: null }),
           })),
         );
-        if (e3) throw new Error(`invoice posted, receipt lines failed: ${e3.message}`);
-        if (p.receive.push) {
+        if (e3) {
+          // the invoice and payment are posted: keep them, drop the empty receipt, report it
+          await db.from("fin_inventory_receipts").delete().eq("id", r.id);
+          receipt_id = null;
+          receipt_error = e3.message;
+        } else if (p.receive.push) {
           shopify = await pushReceiptToShopify(admin, r.id);
           verification = p.lines
             .filter((l: any) => !(p.receive.skip_push_skus ?? []).includes(l.sku))
@@ -675,6 +684,7 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
           merged_drafts: merged,
           payment_id,
           receipt_id,
+          receipt_error,
           shopify,
           verification,
         },
