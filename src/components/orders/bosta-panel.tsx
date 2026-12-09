@@ -338,6 +338,7 @@ export function BostaBlock({
           )}
         </div>
       )}
+      {!active && canWrite && <LinkExisting orderId={order.id} onDone={invalidate} />}
       {lastFailed && (
         <div className="mt-2 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
           آخر محاولة ({fmtDateTime(lastFailed.submitted_at)}): {lastFailed.error ?? "فشلت"} — صلّح
@@ -434,5 +435,57 @@ export function BulkBostaButton({ orderIds, onDone }: { orderIds: string[]; onDo
         }}
       />
     </>
+  );
+}
+
+/** Link a shipment created in Bosta's dashboard so its actual cost syncs. */
+function LinkExisting({ orderId, onDone }: { orderId: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [trk, setTrk] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="mt-1 text-[11px] text-muted-foreground underline"
+        onClick={() => setOpen(true)}
+      >
+        الشحنة معمولة من لوحة بوسطة؟ اربطها برقم التتبع
+      </button>
+    );
+  const link = async () => {
+    setBusy(true);
+    try {
+      const r = await api("/api/bosta/manage", {
+        action: "link_existing",
+        order_id: orderId,
+        tracking_number: trk,
+      });
+      if (!r.ok) throw new Error(r.error ?? "فشل الربط");
+      toast.success(
+        r.cost?.applied
+          ? `اتربطت، وتكلفة الشحن الفعلية اتسجلت: ${egp(Number(r.cost.actual))}`
+          : "اتربطت — تكلفة الشحن هتتحدث أول ما بوسطة تأكدها",
+      );
+      setOpen(false);
+      onDone();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-2 flex items-center gap-2">
+      <Input
+        className="h-8"
+        placeholder="رقم التتبع في بوسطة"
+        value={trk}
+        onChange={(e) => setTrk(e.target.value)}
+      />
+      <Button size="sm" disabled={busy || !trk.trim()} onClick={link}>
+        {busy && <Loader2 className="h-4 w-4 me-1 animate-spin" />}اربط
+      </Button>
+    </div>
   );
 }
