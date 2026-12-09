@@ -10,6 +10,7 @@ import {
   feeFieldInventory,
   locationKey,
   matchLocation,
+  normPhone,
   payloadProblems,
   type BostaLocation,
 } from "@/lib/bosta";
@@ -317,6 +318,94 @@ export async function sendOrderToBosta(
     message: bostaMessage(r.json),
     errorCode: r.json?.errorCode ?? null,
   });
+}
+
+/**
+ * Link a shipment that was created in Bosta's own dashboard to an order, so the
+ * shipping-cost sync covers it. Verified against Bosta (same customer phone or the
+ * order number as reference); never changes status, collections or cash. If the
+ * shipment is already delivered or refused, the verified cost is fetched right away
+ * (or stays pending until Bosta settles it).
+ */
+export async function linkExistingShipment(
+  db: any,
+  orderId: string,
+  tracking: string,
+  user: { id: string; name: string },
+) {
+  const trk = String(tracking).replace(/\D/g, "");
+  if (!trk) return { ok: false, error: "اكتب رقم التتبع" };
+  const { data: order } = await db
+    .from("orders")
+    .select("id,order_number,phone,second_phone")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!order) return { ok: false, error: "الأوردر مش موجود" };
+  const { data: active } = await db
+    .from("bosta_shipments")
+    .select("id,tracking_number,status")
+    .eq("order_id", orderId)
+    .in("status", ["submitting", "created", "unknown"])
+    .maybeSingle();
+  if (active)
+    return { ok: false, error: `الأوردر مربوط بالفعل بشحنة ${active.tracking_number ?? ""}` };
+  const { data: taken } = await db
+    .from("bosta_shipments")
+    .select("order_id")
+    .eq("tracking_number", trk)
+    .neq("status", "failed")
+    .maybeSingle();
+  if (taken) return { ok: false, error: "رقم التتبع ده مربوط بأوردر تاني" };
+  const r = await bosta(`/deliveries/business/${encodeURIComponent(trk)}`);
+  if (!r.ok) return { ok: false, error: `مش لاقيين الشحنة في بوسطة: ${r.error}` };
+  const d = r.json?.data ?? r.json;
+  const phones = [normPhone(order.phone), normPhone(order.second_phone)].filter(Boolean);
+  const bostaPhones = [normPhone(d?.receiver?.phone), normPhone(d?.receiver?.secondPhone)].filter(
+    Boolean,
+  );
+  const refOk =
+    d?.businessReference &&
+    String(d.businessReference).replace("#", "") === String(order.order_number).replace("#", "");
+  const phoneOk = bostaPhones.some((p) => phones.includes(p));
+  if (!refOk && !phoneOk)
+    return { ok: false, error: "الشحنة دي لعميل تاني (رقم الموبايل مش مطابق)" };
+  const { data: row, error } = await db
+    .from("bosta_shipments")
+    .insert({
+      order_id: orderId,
+      status: "created",
+      bosta_delivery_id: d?._id ?? null,
+      tracking_number: trk,
+      business_reference: order.order_number,
+      cod_amount: Number(d?.cod ?? 0),
+      submitted_by: user.id,
+      submitted_by_name: `${user.name} (linked)`,
+      created_in_bosta_at: d?.createdAt ?? null,
+      response: { linked_existing: true, matched_by: refOk ? "reference" : "phone" },
+    })
+    .select("id,tracking_number")
+    .single();
+  if (error) return { ok: false, error: error.message };
+  const { state, exceptionCode } = detailState(d);
+  const ts = Date.parse(d?.updatedAt ?? "") || Date.now();
+  if (state === 46 && exceptionCode === 8)
+    await db.rpc("bosta_record_event", {
+      p: { _id: d?._id, trackingNumber: trk, state: 47, exceptionCode: 8, timeStamp: ts - 1000 },
+      p_source: "poll",
+    });
+  if (state != null)
+    await db.rpc("bosta_record_event", {
+      p: {
+        _id: d?._id,
+        trackingNumber: trk,
+        state,
+        exceptionCode: state === 47 ? exceptionCode : null,
+        timeStamp: ts,
+      },
+      p_source: "poll",
+    });
+  const cost = await syncShipmentCost(db, row).catch(() => null);
+  return { ok: true, tracking_number: trk, state, cost: (cost as any)?.result ?? null };
 }
 
 /** Resolve an "unknown" submission: verify a tracking number in Bosta, or confirm it was not created. */

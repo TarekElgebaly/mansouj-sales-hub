@@ -1,7 +1,7 @@
 // Small Bosta actions: save a district choice, resolve an uncertain submission.
 import { createFileRoute } from "@tanstack/react-router";
 import { requireRoles } from "@/lib/route-auth.server";
-import { refreshLocations, resolveUnknown } from "@/lib/bosta.server";
+import { linkExistingShipment, refreshLocations, resolveUnknown } from "@/lib/bosta.server";
 
 export const Route = createFileRoute("/api/bosta/manage")({
   server: {
@@ -41,6 +41,23 @@ export const Route = createFileRoute("/api/bosta/manage")({
             db,
             String(b.shipment_id ?? ""),
             b.tracking_number ? String(b.tracking_number).trim() : null,
+          );
+          return Response.json(r, { status: r.ok ? 200 : 400 });
+        }
+        if (b.action === "link_existing") {
+          const { data: prof } = await db
+            .from("profiles")
+            .select("full_name,email")
+            .eq("id", auth.userId)
+            .maybeSingle();
+          const r = await linkExistingShipment(
+            db,
+            String(b.order_id ?? ""),
+            String(b.tracking_number ?? ""),
+            {
+              id: auth.userId,
+              name: prof?.full_name || prof?.email || "user",
+            },
           );
           return Response.json(r, { status: r.ok ? 200 : 400 });
         }
