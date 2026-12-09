@@ -357,3 +357,65 @@ describe("agent tool list", () => {
     expect(new Set(all.map((t: any) => t.name)).size).toBe(all.length);
   });
 });
+
+describe("one combined invoice from the 3 drafts of the real Cloudy file", () => {
+  const draft = (id: string, num: string | null, total: number, lines: any[]) => ({
+    purchase: { id, supplier: "Cloudy", supplier_id: CLOUDY, invoice_number: num, purchase_date: "2026-12-08", amount: total, status: "draft", extraction: { raw: { total }, issues: [] } },
+    lines: lines.map((l, i) => ({
+      id: `${id}-L${i + 1}`, purchase_id: id, line_no: i + 1, supplier_description: l[0], size: l[1], sku: l[2],
+      quantity: l[3], unit_cost: l[4], line_total: l[3] * l[4], discount: 0, tax: 0, match_status: "matched",
+    })),
+  });
+  const realSeed = () => {
+    const s: any = seed();
+    const ds = [
+      draft("D0", null, 18000, [["لحاف ميكروفايبر مقاس 240*260", "240*260", "Duvet-240", 6, 3000]]),
+      draft("D500", "500", 72338, [["لحاف ميكروفايبر مقاس 250*270", "250*270", "Duvet-240", 14, 3097], ["لحاف ريش طبيعي", null, "Duvet-F240", 5, 5796]]),
+      draft("D502", "502", 78000, [["لحاف ميكروفايبر 230*250", "230*250", "Duvet-220", 15, 2750], ["لحاف ميكروفايبر مقاس 190*250", "190*250", "Duvet-180", 15, 2450]]),
+    ];
+    s.fin_purchases = ds.map((d) => d.purchase);
+    s.fin_purchase_lines = ds.flatMap((d) => d.lines);
+    return s;
+  };
+  const args = {
+    purchase_id: "D0",
+    merge_with: ["D500", "D502"],
+    corrections: [{ purchase_id: "D0", line_no: 1, unit_cost: 3097 }],
+    payment: { mode: "cheque", cheque_due_date: "2027-01-10" },
+    receive: { now: true, push_to_shopify: true, skip_push_skus: ["Duvet-F240"] },
+  };
+
+  it("previews 55 units / EGP 168,920 as one invoice, feather not added to Shopify", async () => {
+    const { db, t } = fakeDb(realSeed());
+    const p: any = await proposeAction({ db, admin: db, userId: "u1" }, "post_purchase_draft", args, null);
+    expect(p.preview.title).toContain("#500+502");
+    expect(p.preview.title).toContain("55 قطعة");
+    expect(p.preview.title).toContain("168,920");
+    expect(p.preview.lines.join("\n")).toContain("Duvet-240 (240*260): 20 × 3,097 = 61,940");
+    expect(p.preview.lines.join("\n")).toContain("ما عدا Duvet-F240");
+    expect(p.preview.impact.map((i: any) => i.label).join(" ")).not.toContain("Duvet-F240");
+    expect(p.preview.impact.find((i: any) => i.label.includes("Duvet-240"))).toMatchObject({ unit: "qty", before: -5, after: 15 });
+    expect(t.fin_purchases.every((x) => x.status === "draft")).toBe(true);
+  });
+
+  it("after approval: one posted invoice, other drafts merged, cheque scheduled, feather receipt skipped", async () => {
+    const { db, t } = fakeDb(realSeed());
+    const ctx = { db, admin: db, userId: "u1" };
+    const p: any = await proposeAction(ctx, "post_purchase_draft", args, null);
+    const r: any = await executeAction(ctx, p.action_id);
+    expect(r.ok).toBe(true);
+    expect(t.fin_purchases.map((x) => [x.id, x.status, x.invoice_number])).toEqual([
+      ["D0", "open", "500+502"], ["D500", "cancelled", "500"], ["D502", "cancelled", "502"],
+    ]);
+    expect(t.fin_purchases[0].amount).toBe(168920);
+    const posted = t.fin_purchase_lines.filter((l) => l.purchase_id === "D0" && l.match_status === "approved");
+    expect(posted.map((l) => [l.sku, l.quantity, l.line_total])).toEqual([
+      ["Duvet-240", 20, 61940], ["Duvet-F240", 5, 28980], ["Duvet-220", 15, 41250], ["Duvet-180", 15, 36750],
+    ]);
+    expect(t.fin_supplier_payments).toEqual([expect.objectContaining({ amount: 168920, method: "cheque", status: "scheduled", due_date: "2027-01-10" })]);
+    const feather = t.fin_inventory_receipt_lines.find((l) => l.sku === "Duvet-F240");
+    expect(feather).toMatchObject({ quantity: 5, shopify_status: "skipped" });
+    expect(r.result.verification.map((v: any) => v.sku)).not.toContain("Duvet-F240");
+    expect(t.fin_supplier_approved_prices).toHaveLength(1); // not changed unless asked
+  });
+});

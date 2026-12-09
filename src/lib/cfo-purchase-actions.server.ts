@@ -73,10 +73,7 @@ async function planPayment(db: any, pay: any, amount: number) {
       ? await account(db, pay?.account ?? (mode === "cash" ? "cash" : null))
       : null;
   if (mode !== "credit" && mode !== "cheque") need(acc, "payment account required");
-  if (mode === "cheque") {
-    need(pay.cheque_number, "cheque number required");
-    need(isDate(pay.cheque_due_date), "cheque due date required");
-  }
+  if (mode === "cheque") need(isDate(pay.cheque_due_date), "cheque due date required");
   return {
     mode,
     paid,
@@ -189,12 +186,22 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
 
   post_purchase_draft: {
     describe:
-      "Post an uploaded supplier invoice DRAFT (see purchase_draft) as ONE approval: apply the owner's corrections (SKU choice, quantity, unit cost, remove line), merge lines with the same SKU and cost, check duplicates and that every SKU is exactly one live Shopify variant, update the supplier account, record the payment (credit, cash/bank/instapay full or partial, cheque), optionally record the physical receipt and add the quantities to Shopify once (verified), and remember the supplier wording -> SKU (and, if asked, the approved unit prices). Re-propose with new corrections when the owner changes something.",
+      "Post an uploaded supplier invoice DRAFT (see purchase_draft) as ONE approval — or several drafts of the same supplier combined into one invoice (merge_with) when the owner asks: apply the owner's corrections (SKU choice, quantity, unit cost, remove line), merge lines with the same SKU and cost, check duplicates and that every SKU is exactly one live Shopify variant, update the supplier account, record the payment (credit, cash/bank/instapay full or partial, cheque), optionally record the physical receipt and add the quantities to Shopify once (verified), and remember the supplier wording -> SKU (and, if asked, the approved unit prices). Re-propose with new corrections when the owner changes something.",
     parameters: {
       type: "object",
       properties: {
         purchase_id: { type: "string" },
-        invoice_number: { type: "string", description: "type it if the draft has none" },
+        merge_with: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "other DRAFT purchase_ids of the same supplier to combine into this one invoice (only when the owner asks for one invoice)",
+        },
+        invoice_number: {
+          type: "string",
+          description:
+            "type it if the draft has none; combined default = the drafts' numbers joined with +",
+        },
         date: DATE,
         due_date: DATE,
         corrections: {
@@ -202,6 +209,10 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
           items: {
             type: "object",
             properties: {
+              purchase_id: {
+                type: "string",
+                description: "which draft the line_no belongs to (default: purchase_id)",
+              },
               line_no: { type: "number" },
               sku: { type: "string" },
               quantity: { type: "number" },
@@ -220,48 +231,98 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
             now: { type: "boolean" },
             date: DATE,
             push_to_shopify: { type: "boolean" },
+            skip_push_skus: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "SKUs received but NOT added to Shopify because the owner says they are already counted in stock",
+            },
             update_costs: {
               type: "boolean",
-              description: "set Shopify unit cost to this invoice's cost (current cost only)",
+              description:
+                "ONLY if the owner asks: set Shopify current unit cost to this invoice's cost",
             },
           },
         },
         remember_prices: {
           type: "boolean",
-          description: "save the final unit costs as this supplier's approved prices",
+          description:
+            "ONLY if the owner asks: save the final unit costs as approved supplier prices",
         },
       },
       required: ["purchase_id"],
     },
     async plan({ db }, p) {
-      const d = await loadPurchaseDraft(db, String(p.purchase_id ?? ""));
-      need(d.purchase.status === "draft", `This invoice is already ${d.purchase.status}`);
+      const primary = await loadPurchaseDraft(db, String(p.purchase_id ?? ""));
+      const mergeIds = Array.from(
+        new Set(((p.merge_with ?? []) as string[]).filter((x) => x && x !== primary.purchase.id)),
+      );
+      const others = [];
+      for (const mid of mergeIds) others.push(await loadPurchaseDraft(db, String(mid)));
+      const all = [primary, ...others];
+      for (const x of all)
+        need(x.purchase.status === "draft", `Invoice ${x.title} is already ${x.purchase.status}`);
+      need(
+        all.every((x) => x.purchase.supplier_id === primary.purchase.supplier_id),
+        "Only drafts of the same supplier can be combined",
+      );
+      // combined view: line keys are draftIndex*1000 + line_no, so each draft keeps its numbering
+      const d = {
+        ...primary,
+        lines: all.flatMap((x, i) =>
+          x.lines.map((l: any) => ({
+            ...l,
+            line_no: i * 1000 + Number(l.line_no),
+            _pid: x.purchase.id,
+          })),
+        ),
+        printed_total: all.every((x) => x.printed_total != null)
+          ? all.reduce((t, x) => t + Number(x.printed_total), 0)
+          : null,
+        issues: all.flatMap((x) =>
+          x.issues
+            .filter((i: string) => !(mergeIds.length && /invoice number/i.test(i)))
+            .map((i: string) => (all.length > 1 ? `${x.title}: ${i}` : i)),
+        ),
+      };
+      const idx = new Map(all.map((x, i) => [x.purchase.id, i]));
+      const corrections = ((p.corrections ?? []) as any[]).map((c) => ({
+        ...c,
+        line_no: (idx.get(c.purchase_id ?? primary.purchase.id) ?? -1) * 1000 + Number(c.line_no),
+      }));
+      need(
+        corrections.every((c) => c.line_no >= 0),
+        "A correction points at a draft that is not part of this invoice",
+      );
       need(
         d.purchase.supplier_id,
         "Supplier not recognized: choose the supplier on the draft first",
       );
       const s = await supplier(db, d.purchase.supplier_id);
+      const sourceNumbers = all.map((x) => x.purchase.invoice_number).filter(Boolean) as string[];
       const invoiceNumber =
-        String(p.invoice_number ?? d.purchase.invoice_number ?? "").trim() || null;
+        String(p.invoice_number ?? (sourceNumbers.join("+") || "")).trim() || null;
       const date = p.date ?? d.purchase.purchase_date ?? today();
       need(isDate(date), "bad date");
       if (p.due_date) need(isDate(p.due_date), "bad due date");
       const warnings: string[] = [];
       if (invoiceNumber) {
-        const { data: dup } = await db
-          .from("fin_purchases")
-          .select("id")
-          .eq("supplier_id", s.id)
-          .ilike("invoice_number", invoiceNumber)
-          .neq("status", "cancelled")
-          .neq("id", d.purchase.id)
-          .limit(1);
-        need(!dup?.length, `Invoice ${invoiceNumber} already exists for ${s.name}`);
+        for (const n of Array.from(new Set([invoiceNumber, ...sourceNumbers]))) {
+          const { data: dup } = await db
+            .from("fin_purchases")
+            .select("id")
+            .eq("supplier_id", s.id)
+            .ilike("invoice_number", n)
+            .neq("status", "cancelled")
+            .limit(5);
+          const clash = (dup ?? []).filter((x: any) => !idx.has(x.id));
+          need(!clash.length, `Invoice ${n} already exists for ${s.name}`);
+        }
       } else warnings.push("الفاتورة من غير رقم: اكتب الرقم لو موجود عشان نمنع التكرار");
 
       const { lines, errors } = applyCorrections(
         d.lines as any,
-        p.corrections ?? [],
+        corrections,
         p.consolidate !== false,
       );
       need(!errors.length, errors.join("; "));
@@ -319,15 +380,24 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
             now: true,
             date: p.receive.date ?? date,
             push: !!p.receive.push_to_shopify,
+            skip_push_skus: ((p.receive.skip_push_skus ?? []) as string[]).filter((k) =>
+              final.some((l) => l.sku === k),
+            ),
             update_costs: !!p.receive.update_costs,
           }
-        : { now: false, date: null, push: false, update_costs: false };
+        : {
+            now: false,
+            date: null,
+            push: false,
+            skip_push_skus: [] as string[],
+            update_costs: false,
+          };
       if (receive.now) need(isDate(receive.date), "bad receipt date");
 
       // supplier wording -> SKU memory (one entry per original wording)
       // (wording + printed size; a key that points at two SKUs on this invoice is not remembered)
       const seen = new Map<string, Set<string>>();
-      const corrected = applyCorrections(d.lines as any, p.corrections ?? [], false).lines;
+      const corrected = applyCorrections(d.lines as any, corrections, false).lines;
       for (const l of corrected) {
         const key = supplierKey(l.supplier_description, l.size);
         if (key && l.sku) seen.set(key, (seen.get(key) ?? new Set()).add(l.sku));
@@ -353,16 +423,18 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
           change: -payment.paid,
         });
       if (receive.push)
-        for (const l of final)
+        for (const l of final.filter((x) => !receive.skip_push_skus.includes(String(x.sku))))
           impact.push({
             label: `مخزون ${l.sku} على Shopify`,
+            unit: "qty",
             before: l.stock_now,
             after: l.stock_now + l.quantity,
             change: l.quantity,
-          });
+          } as any);
 
       const params = {
         purchase_id: d.purchase.id,
+        merge_with: mergeIds,
         supplier_id: s.id,
         supplier_name: s.name,
         invoice_number: invoiceNumber,
@@ -377,6 +449,7 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
       };
       const fingerprint = hash(
         JSON.stringify([
+          mergeIds,
           invoiceNumber,
           date,
           final.map((l) => [l.sku, l.quantity, l.unit_cost]),
@@ -389,7 +462,7 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
         payment.mode === "credit"
           ? "الدفع: آجل (مفيش خصم من الكاش)"
           : payment.mode === "cheque"
-            ? `الدفع: شيك ${payment.cheque_number} بـ ${money(payment.paid)} ج يستحق ${payment.cheque_due_date}`
+            ? `الدفع: شيك${payment.cheque_number ? ` ${payment.cheque_number}` : " (رقمه لسه مش متسجل)"} بـ ${money(payment.paid)} ج يستحق ${payment.cheque_due_date}`
             : `الدفع: ${money(payment.paid)} ج من ${payment.account_name}${payment.paid < amount ? ` · الباقي ${money(amount - payment.paid)} آجل` : ""}`;
       return {
         params,
@@ -397,6 +470,9 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
         preview: {
           title: `فاتورة ${s.name_ar ?? s.name}${invoiceNumber ? ` #${invoiceNumber}` : ""} · ${t.quantity} قطعة · ${money(amount)} ج`,
           lines: [
+            all.length > 1
+              ? `فاتورة واحدة مجمّعة من ${all.length} مسودات: ${all.map((x) => x.title).join(" + ")}`
+              : "",
             ...final.map(
               (l) =>
                 `${l.sku} (${l.mansouj_size ?? ""}): ${l.quantity} × ${money(l.unit_cost)} = ${money(l.line_total)}${l.merged_ids.length ? " · مدمج" : ""}${l.corrected.length ? ` · تعديل: ${l.corrected.join("، ")}` : ""}`,
@@ -404,7 +480,7 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
             `الإجمالي: ${t.quantity} قطعة · ${money(amount)} ج · التاريخ ${date}`,
             payLine,
             receive.now
-              ? `الاستلام: ${receive.date}${receive.push ? " · الكميات تتضاف لـ Shopify مرة واحدة" : " · من غير Shopify"}${receive.update_costs ? " · تكلفة Shopify الحالية تتحدث (التكلفة التاريخية ثابتة)" : ""}`
+              ? `الاستلام: ${receive.date}${receive.push ? " · الكميات تتضاف لـ Shopify مرة واحدة" : " · من غير Shopify"}${receive.skip_push_skus.length ? ` · ما عدا ${receive.skip_push_skus.join("، ")} (متعدّ في المخزون قبل كده)` : ""}${receive.update_costs ? " · تكلفة Shopify الحالية تتحدث (التكلفة التاريخية ثابتة)" : ""}`
               : "البضاعة لسه ما اتستلمتش: المخزون مش هيتغير",
             params.remember_prices ? "الأسعار دي تتسجل كأسعار معتمدة للمورد" : "",
           ].filter(Boolean),
@@ -417,6 +493,30 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
       };
     },
     async execute({ db, admin }, p, id): Promise<Exec> {
+      // combined invoice: claim the other drafts first (draft -> cancelled, merged into this one)
+      const merged: string[] = [];
+      for (const mid of p.merge_with ?? []) {
+        const { data: m } = await db
+          .from("fin_purchases")
+          .update({
+            status: "cancelled",
+            description: `merged into ${p.purchase_id}`,
+            cfo_action_id: id,
+          })
+          .eq("id", mid)
+          .eq("status", "draft")
+          .select("id")
+          .maybeSingle();
+        if (!m) {
+          for (const back of merged)
+            await db
+              .from("fin_purchases")
+              .update({ status: "draft", description: null, cfo_action_id: null })
+              .eq("id", back);
+          throw new Error("One of the combined drafts was already posted or cancelled");
+        }
+        merged.push(mid);
+      }
       // claim the draft: only one approval can post it
       const { data: claimed } = await db
         .from("fin_purchases")
@@ -435,6 +535,12 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
         .eq("status", "draft")
         .select("id")
         .maybeSingle();
+      if (!claimed)
+        for (const back of merged)
+          await db
+            .from("fin_purchases")
+            .update({ status: "draft", description: null, cfo_action_id: null })
+            .eq("id", back);
       need(claimed, "This draft was already posted or cancelled");
       const { data: oldLines } = await db
         .from("fin_purchase_lines")
@@ -519,32 +625,44 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
             inventory_item_id: l.inventory_item_id,
             quantity: l.quantity,
             unit_cost: l.unit_cost,
+            ...((p.receive.skip_push_skus ?? []).includes(l.sku)
+              ? { shopify_status: "skipped", shopify_error: "already counted in stock (owner)" }
+              : {}),
           })),
         );
         if (e3) throw new Error(`invoice posted, receipt lines failed: ${e3.message}`);
         if (p.receive.push) {
           shopify = await pushReceiptToShopify(admin, r.id);
-          verification = p.lines.map((l: any) => {
-            const res = (shopify?.results ?? []).find((x: any) => x.sku === l.sku);
-            const expected = l.stock_now + l.quantity;
-            return {
-              sku: l.sku,
-              status: res?.status ?? "not_pushed",
-              expected_after: expected,
-              shopify_after: res?.available_after ?? null,
-              ok:
-                res?.status === "adjusted" &&
-                (res.available_after == null || Number(res.shopify_delta) === Number(l.quantity)),
-              note:
-                res?.available_after != null && res.available_after !== expected
-                  ? "Shopify quantity changed since the preview (other orders/edits): the delta itself was applied once"
-                  : undefined,
-            };
-          });
+          verification = p.lines
+            .filter((l: any) => !(p.receive.skip_push_skus ?? []).includes(l.sku))
+            .map((l: any) => {
+              const res = (shopify?.results ?? []).find((x: any) => x.sku === l.sku);
+              const expected = l.stock_now + l.quantity;
+              return {
+                sku: l.sku,
+                status: res?.status ?? "not_pushed",
+                expected_after: expected,
+                shopify_after: res?.available_after ?? null,
+                ok:
+                  res?.status === "adjusted" &&
+                  (res.available_after == null || Number(res.shopify_delta) === Number(l.quantity)),
+                note:
+                  res?.available_after != null && res.available_after !== expected
+                    ? "Shopify quantity changed since the preview (other orders/edits): the delta itself was applied once"
+                    : undefined,
+              };
+            });
         }
       }
       return {
-        result: { purchase_id: p.purchase_id, payment_id, receipt_id, shopify, verification },
+        result: {
+          purchase_id: p.purchase_id,
+          merged_drafts: merged,
+          payment_id,
+          receipt_id,
+          shopify,
+          verification,
+        },
         links: [{ label: "الموردين", href: "/ai-cfo?s=suppliers" }],
       };
     },
