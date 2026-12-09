@@ -8,11 +8,14 @@ export const normKey = (s?: string | null) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** Size as printed, normalized: "250*270", "250 × 270", "٢٥٠*٢٧٠" -> "250x270". */
+/** Size normalized, smaller side first: "250*270", "270 × 250", "٢٥٠*٢٧٠" -> "250x270". */
 export const sizeKey = (s?: string | null) => {
   const t = String(s ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
   const m = t.match(/(\d{2,3})\s*[*×xX/\\-]\s*(\d{2,3})/);
-  return m ? `${m[1]}x${m[2]}` : null;
+  if (!m) return null;
+  // order-insensitive: Arabic documents are often read right-to-left ("260*240" = 240×260)
+  const [a, b] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+  return `${a}x${b}`;
 };
 
 /** Remembered supplier wording key. The printed size is part of it, so one product name

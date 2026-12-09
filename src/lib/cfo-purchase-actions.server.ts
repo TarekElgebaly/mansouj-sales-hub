@@ -191,6 +191,11 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
       type: "object",
       properties: {
         purchase_id: { type: "string" },
+        supplier: {
+          type: "string",
+          description:
+            "only when the draft's supplier is unknown and the owner named it (e.g. Cloudy / كلاودي)",
+        },
         merge_with: {
           type: "array",
           items: { type: "string" },
@@ -253,17 +258,27 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
       required: ["purchase_id"],
     },
     async plan({ db }, p) {
-      const primary = await loadPurchaseDraft(db, String(p.purchase_id ?? ""));
+      const named = p.supplier ? await supplier(db, String(p.supplier)) : null;
+      const first = await loadPurchaseDraft(db, String(p.purchase_id ?? ""));
+      const supplierId = first.purchase.supplier_id ?? named?.id ?? null;
+      need(
+        !(named && first.purchase.supplier_id && named.id !== first.purchase.supplier_id),
+        `This draft is already for ${first.supplier?.name ?? first.purchase.supplier}`,
+      );
+      const primary = supplierId
+        ? await loadPurchaseDraft(db, String(p.purchase_id), { supplierId })
+        : first;
       const mergeIds = Array.from(
         new Set(((p.merge_with ?? []) as string[]).filter((x) => x && x !== primary.purchase.id)),
       );
       const others = [];
-      for (const mid of mergeIds) others.push(await loadPurchaseDraft(db, String(mid)));
+      for (const mid of mergeIds)
+        others.push(await loadPurchaseDraft(db, String(mid), { supplierId }));
       const all = [primary, ...others];
       for (const x of all)
         need(x.purchase.status === "draft", `Invoice ${x.title} is already ${x.purchase.status}`);
       need(
-        all.every((x) => x.purchase.supplier_id === primary.purchase.supplier_id),
+        all.every((x) => (x.purchase.supplier_id ?? supplierId) === supplierId),
         "Only drafts of the same supplier can be combined",
       );
       // combined view: line keys are draftIndex*1000 + line_no, so each draft keeps its numbering
@@ -295,10 +310,10 @@ export const PURCHASE_KINDS: Record<string, Kind> = {
         "A correction points at a draft that is not part of this invoice",
       );
       need(
-        d.purchase.supplier_id,
-        "Supplier not recognized: choose the supplier on the draft first",
+        supplierId,
+        "Supplier not recognized: ask the owner which supplier and pass it as supplier",
       );
-      const s = await supplier(db, d.purchase.supplier_id);
+      const s = await supplier(db, supplierId);
       const sourceNumbers = all.map((x) => x.purchase.invoice_number).filter(Boolean) as string[];
       const invoiceNumber =
         String(p.invoice_number ?? (sourceNumbers.join("+") || "")).trim() || null;

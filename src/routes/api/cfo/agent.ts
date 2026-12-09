@@ -194,7 +194,13 @@ export const Route = createFileRoute("/api/cfo/agent")({
             let ok = true;
             try {
               const args = JSON.parse(call.function?.arguments || "{}");
-              if (name === "propose_reversal")
+              const used = steps.filter((x) => x.tool === name).length;
+              if (!name.startsWith("propose_") && used >= 4)
+                // the same read tool again and again is a loop: make the model answer instead
+                result = {
+                  error: `${name} was already called ${used} times in this reply. Do not call it again: answer the owner with what you have, propose what is clear, and ask one short question if something is missing.`,
+                };
+              else if (name === "propose_reversal")
                 result = await proposeReversal(ctx, args.action_id, conversationId);
               else if (name.startsWith("propose_"))
                 result = await proposeAction(
