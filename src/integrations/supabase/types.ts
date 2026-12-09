@@ -1471,6 +1471,83 @@ export type Database = {
           },
         ]
       }
+      fin_prepaid_shipping_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          entry_date: string
+          id: string
+          note: string | null
+          order_id: string
+          source: string
+          target_total: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          entry_date: string
+          id?: string
+          note?: string | null
+          order_id: string
+          source: string
+          target_total: number
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          entry_date?: string
+          id?: string
+          note?: string | null
+          order_id?: string
+          source?: string
+          target_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_prepaid_shipping_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_prepaid_shipping_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_prepaid_shipping_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_prepaid_shipping_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_prepaid_shipping_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "fin_prepaid_shipping_entries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_purchase_lines: {
         Row: {
           color: string | null
@@ -5112,6 +5189,7 @@ export type Database = {
           supplier: string
         }[]
       }
+      fin_sync_prepaid_shipping: { Args: { p_order: string }; Returns: number }
       fin_sync_shipping_loss: {
         Args: { p_note?: string; p_order: string }
         Returns: number
