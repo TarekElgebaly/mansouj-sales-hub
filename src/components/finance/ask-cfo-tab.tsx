@@ -192,14 +192,19 @@ export function AskCfoTab() {
       if (r.data.conversation_id && r.data.conversation_id !== convId)
         setConvId(r.data.conversation_id);
       if (!r.ok) {
-        const res = await askCfo(supabase, message, isAr(message) ? "ar" : "en", null);
-        toast.error(`AI: ${r.data.error ?? r.status} — رد من محرك القواعد`);
+        // Only when the AI itself is unavailable does the rules engine answer; any other
+        // failure is said plainly instead of replying with unrelated figures.
+        const aiDown = r.status === 402 || r.status === 503 || r.status === 429;
+        const content = aiDown
+          ? (await askCfo(supabase, message, isAr(message) ? "ar" : "en", null)).lines.join("\n")
+          : `⚠️ ما قدرتش أكمل الطلب ده (${r.data.error ?? r.status}). مفيش أي حاجة اتسجلت. ابعته تاني أو قسّمه لخطوات أصغر.`;
+        toast.error(`AI: ${r.data.error ?? r.status}`);
         if (r.data.conversation_id)
           await db.from("cfo_messages").insert({
             conversation_id: r.data.conversation_id,
             role: "assistant",
-            content: res.lines.join("\n"),
-            meta: { engine: "rules", ai_error: r.data.error ?? r.status },
+            content,
+            meta: { engine: aiDown ? "rules" : "error", ai_error: r.data.error ?? r.status },
           });
       }
     } catch (e) {
@@ -359,7 +364,9 @@ const looksLikeInvoice = (s: string) =>
 function describeDrafts(data: any) {
   const drafts: any[] = data.drafts ?? [data];
   return (
-    `The file held ${drafts.length} invoice(s). ` +
+    (data.reused
+      ? `This file was already read: its ${drafts.length} open draft(s) are reused (no new drafts). `
+      : `The file held ${drafts.length} invoice(s). `) +
     drafts
       .map((d) =>
         d.duplicate
@@ -451,6 +458,10 @@ function Message({ m, onReverse }: { m: any; onReverse: (id: string) => void }) 
   );
 }
 
+/** Money by default; stock quantities are plain numbers. */
+const fmtImpact = (x: any, v: any) =>
+  v == null ? "—" : x.unit === "qty" ? `${Number(v)} قطعة` : egp(Number(v));
+
 const STATUS: Record<string, { t: string; tone: "default" | "warn" | "bad" | "good" }> = {
   proposed: { t: "مستني موافقتك", tone: "warn" },
   executing: { t: "بيتنفذ…", tone: "default" },
@@ -503,14 +514,13 @@ function ActionCard({ id, onReverse }: { id: string; onReverse: (id: string) => 
             <div key={i} className="flex flex-wrap items-center justify-between gap-2">
               <span>{x.label}</span>
               <span className="tabular-nums">
-                {x.before != null ? egp(Number(x.before)) : "—"} ←{" "}
-                {x.after != null ? <b>{egp(Number(x.after))}</b> : "—"}
+                {fmtImpact(x, x.before)} ← {x.after != null ? <b>{fmtImpact(x, x.after)}</b> : "—"}
                 {x.change != null ? (
                   <span
                     className={cn("ms-1", x.change < 0 ? "text-destructive" : "text-emerald-600")}
                   >
                     ({x.change > 0 ? "+" : ""}
-                    {egp(Number(x.change))})
+                    {fmtImpact(x, x.change)})
                   </span>
                 ) : null}
               </span>

@@ -18,7 +18,7 @@ import { ACTION_TOOLS, proposeAction, proposeReversal } from "@/lib/cfo-actions.
 
 export const CFO_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 export const CFO_AI_MODEL = "google/gemini-3.8-flash";
-const MAX_TOOL_ROUNDS = 8;
+const MAX_TOOL_ROUNDS = 14;
 const MAX_HISTORY = 16;
 
 type Body = {
@@ -164,8 +164,13 @@ export const Route = createFileRoute("/api/cfo/agent")({
             );
           const calls = (msg.tool_calls ?? []).filter((call) => call.type === "function");
           messages.push({ role: msg.role, content: msg.content, tool_calls: calls });
-          if (!calls.length) {
-            const reply = msg.content ?? "";
+          // last round: answer with what we have instead of failing (proposals already made stay)
+          if (!calls.length || round === MAX_TOOL_ROUNDS) {
+            const reply =
+              msg.content ||
+              (actions.length
+                ? `جهزت ${actions.length} اقتراح للموافقة تحت. راجعهم قبل ما توافق.`
+                : "ما لحقتش أخلص كل الخطوات. قولّي تكمل منين أو قسّم الطلب.");
             await db.from("cfo_messages").insert({
               conversation_id: conversationId,
               role: "assistant",

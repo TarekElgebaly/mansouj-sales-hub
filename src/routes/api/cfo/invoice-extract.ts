@@ -43,6 +43,53 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
         if ((body.file_base64?.length ?? 0) > 14_000_000)
           return Response.json({ error: "File too large (max ~10 MB)" }, { status: 413 });
 
+        // 0. the same file sent again while its drafts are still open: reuse them
+        //    (no second set of drafts, no second AI reading)
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(body.file_base64 ?? body.text ?? ""),
+        );
+        const file_hash = Array.from(new Uint8Array(digest))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+        if (!body.force) {
+          const { data: open } = await db
+            .from("fin_purchases")
+            .select("id,supplier,supplier_id,invoice_number,amount,extraction,attachment_path")
+            .eq("status", "draft")
+            .eq("extraction->>file_hash", file_hash)
+            .order("created_at");
+          if (open?.length) {
+            const drafts = [];
+            for (const p of open) {
+              const { data: ls } = await db
+                .from("fin_purchase_lines")
+                .select("match_status")
+                .eq("purchase_id", p.id);
+              const c = (k: string) => (ls ?? []).filter((l: any) => l.match_status === k).length;
+              drafts.push({
+                purchase_id: p.id,
+                supplier: p.supplier_id ? p.supplier : null,
+                invoice_number: p.invoice_number,
+                total: Number(p.amount),
+                issues: p.extraction?.issues ?? [],
+                price_flags: p.extraction?.price_flags ?? [],
+                lines: (ls ?? []).length,
+                matched: c("matched") + c("approved"),
+                ambiguous: c("ambiguous"),
+                unmatched: c("unmatched"),
+                reused: true,
+              });
+            }
+            return Response.json({
+              ...drafts[0],
+              drafts,
+              attachment_path: open[0].attachment_path,
+              reused: true,
+            });
+          }
+        }
+
         // 1. keep the original attachment
         let attachment_path: string | null = null;
         if (body.file_base64) {
@@ -276,6 +323,7 @@ export const Route = createFileRoute("/api/cfo/invoice-extract")({
                 total_missing: extracted.total == null,
                 date_missing: !extracted.invoice_date,
                 invoices_in_file: invoices.length,
+                file_hash,
               },
             })
             .select("id")
