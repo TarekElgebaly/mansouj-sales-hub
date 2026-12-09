@@ -3,10 +3,12 @@
 // Nothing here writes: posting happens only through the approved post_purchase_draft action.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
+  applySizeRule,
   consolidateLines,
   lineTotal,
   priceFlags,
   type DraftLine,
+  type SizeRule,
 } from "@/lib/supplier-invoice.server";
 
 export type Correction = {
@@ -88,7 +90,11 @@ export const totals = (lines: Array<{ quantity: number; line_total?: number | nu
 });
 
 /** Read a draft with live inventory, approved and last prices, and its issues. */
-export async function loadPurchaseDraft(db: any, purchaseId: string) {
+export async function loadPurchaseDraft(
+  db: any,
+  purchaseId: string,
+  opts: { supplierId?: string | null } = {},
+) {
   const { data: purchase } = await db
     .from("fin_purchases")
     .select(
@@ -112,6 +118,29 @@ export async function loadPurchaseDraft(db: any, purchaseId: string) {
     discount: Number(l.discount ?? 0),
     tax: Number(l.tax ?? 0),
   }));
+  // lines still without a SKU: apply the supplier's owner-approved size rules now (the
+  // supplier may have been unknown when the file was read, or the rule added later)
+  const supplierId = purchase.supplier_id ?? opts.supplierId ?? null;
+  if (supplierId && lines.some((l: any) => !l.sku)) {
+    const { data: rules } = await db
+      .from("fin_supplier_size_rules")
+      .select("product_keyword,from_size,to_size,sku")
+      .eq("supplier_id", supplierId)
+      .eq("active", true);
+    for (const l of lines as any[]) {
+      if (l.sku) continue;
+      const r = applySizeRule(
+        { description: l.supplier_description, size: l.size },
+        (rules ?? []) as SizeRule[],
+      );
+      if (r) {
+        l.sku = r.sku;
+        l.match_status = "size_rule";
+        l.inventory_item_id = null;
+        l.shopify_variant_id = null;
+      }
+    }
+  }
   const skus = Array.from(new Set(lines.map((l: any) => l.sku).filter(Boolean)));
   const [{ data: inv }, ap, hist, sup] = await Promise.all([
     skus.length
@@ -123,11 +152,11 @@ export async function loadPurchaseDraft(db: any, purchaseId: string) {
           .in("sku", skus)
           .eq("is_shopify_stale", false)
       : { data: [] },
-    purchase.supplier_id
+    supplierId
       ? db
           .from("fin_supplier_approved_prices")
           .select("sku,unit_cost")
-          .eq("supplier_id", purchase.supplier_id)
+          .eq("supplier_id", supplierId)
       : { data: [] },
     skus.length
       ? db
@@ -137,11 +166,11 @@ export async function loadPurchaseDraft(db: any, purchaseId: string) {
           .order("purchase_date", { ascending: false })
           .limit(200)
       : { data: [] },
-    purchase.supplier_id
+    supplierId
       ? db
           .from("fin_suppliers")
           .select("id,name,name_ar,phone,payment_terms_days")
-          .eq("id", purchase.supplier_id)
+          .eq("id", supplierId)
           .maybeSingle()
       : { data: null },
   ]);

@@ -419,3 +419,38 @@ describe("one combined invoice from the 3 drafts of the real Cloudy file", () =>
     expect(t.fin_supplier_approved_prices).toHaveLength(1); // not changed unless asked
   });
 });
+
+describe("second real reading: sizes read right-to-left, supplier not printed", () => {
+  it("normalizes reversed sizes", () => {
+    expect(normSize("260*240")).toBe("240x260");
+    expect(normSize("270*250")).toBe("250x270");
+  });
+
+  it("owner names the supplier: lines are matched with its rules and combined into 55 / 168,920", async () => {
+    const s: any = seed();
+    const mk = (id: string, num: string | null, ls: any[]) => {
+      s.fin_purchases.push({ id, supplier: "Unknown supplier", supplier_id: null, invoice_number: num, purchase_date: "2026-12-08", amount: 0, status: "draft", extraction: { raw: {}, issues: [] } });
+      ls.forEach((l, i) => s.fin_purchase_lines.push({ id: `${id}-${i + 1}`, purchase_id: id, line_no: i + 1, supplier_description: l[0], size: l[1], sku: null, quantity: l[2], unit_cost: l[3], line_total: l[2] * l[3], discount: 0, tax: 0, match_status: "unmatched" }));
+    };
+    s.fin_purchases = [];
+    s.fin_purchase_lines = [];
+    mk("A", "500", [["لحاف ميكروفايبر مقاس 260*240", "260*240", 6, 3000]]);
+    mk("B", "502", [["لحاف ميكروفايبر مقاس 270*250", "270*250", 14, 3097], ["لحاف ريش طبيعي", null, 5, 5796]]);
+    mk("C", null, [["لحاف ميكروفايبر مقاس 250*230", "250*230", 15, 2750], ["لحاف ميكروفايبر مقاس 250*190", "250*190", 15, 2450]]);
+    s.fin_supplier_size_rules = RULES.map((r) => ({ ...r, supplier_id: CLOUDY, active: true }));
+    const { db, t } = fakeDb(s);
+    const ctx = { db, admin: db, userId: "u1" };
+    await expect(proposeAction(ctx, "post_purchase_draft", { purchase_id: "A", merge_with: ["B", "C"] }, null)).rejects.toThrow(/Supplier not recognized/);
+    const p: any = await proposeAction(ctx, "post_purchase_draft", {
+      purchase_id: "A", supplier: "كلاودي", merge_with: ["B", "C"],
+      corrections: [{ purchase_id: "A", line_no: 1, unit_cost: 3097 }],
+      payment: { mode: "cheque", cheque_due_date: "2027-01-10" },
+      receive: { now: true, push_to_shopify: true, skip_push_skus: ["Duvet-F240"] },
+    }, null);
+    expect(p.preview.title).toContain("55 قطعة");
+    expect(p.preview.title).toContain("168,920");
+    const r: any = await executeAction(ctx, p.action_id);
+    expect(r.ok).toBe(true);
+    expect(t.fin_purchases.find((x) => x.id === "A")).toMatchObject({ status: "open", supplier_id: CLOUDY, supplier: "Cloudy", amount: 168920 });
+  });
+});
