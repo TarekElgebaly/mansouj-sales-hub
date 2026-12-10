@@ -437,6 +437,7 @@ export type Database = {
       bosta_receipt_items: {
         Row: {
           allocated_amount: number
+          category: string | null
           cod: number
           expected_net: number
           fee: number
@@ -445,12 +446,14 @@ export type Database = {
           kind: string
           order_id: string | null
           receipt_id: string
+          scope: string | null
           tracking_number: string
           voided: boolean
         }
         ComputedFields: never
         Insert: {
           allocated_amount: number
+          category?: string | null
           cod: number
           expected_net: number
           fee: number
@@ -459,11 +462,13 @@ export type Database = {
           kind: string
           order_id?: string | null
           receipt_id: string
+          scope?: string | null
           tracking_number: string
           voided?: boolean
         }
         Update: {
           allocated_amount?: number
+          category?: string | null
           cod?: number
           expected_net?: number
           fee?: number
@@ -472,6 +477,7 @@ export type Database = {
           kind?: string
           order_id?: string | null
           receipt_id?: string
+          scope?: string | null
           tracking_number?: string
           voided?: boolean
         }
@@ -536,6 +542,13 @@ export type Database = {
             foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
             columns: ["receipt_id"]
             isOneToOne: false
+            referencedRelation: "fin_bosta_cod_reversals"
+            referencedColumns: ["receipt_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
             referencedRelation: "fin_bosta_fee_offsets"
             referencedColumns: ["receipt_id"]
           },
@@ -551,11 +564,16 @@ export type Database = {
           confirmed_by: string | null
           confirmed_by_name: string | null
           expected_at_confirm: number
+          expense_id: string | null
           id: string
           idem_key: string
           notes: string | null
+          other_charges: number
+          other_charges_note: string | null
           payout_ref: string | null
           previous_portion: number
+          previously_collected: number
+          previously_deducted: number
           received_amount: number
           received_date: string
           transfer_ref: string | null
@@ -574,11 +592,16 @@ export type Database = {
           confirmed_by?: string | null
           confirmed_by_name?: string | null
           expected_at_confirm: number
+          expense_id?: string | null
           id?: string
           idem_key: string
           notes?: string | null
+          other_charges?: number
+          other_charges_note?: string | null
           payout_ref?: string | null
           previous_portion?: number
+          previously_collected?: number
+          previously_deducted?: number
           received_amount: number
           received_date: string
           transfer_ref?: string | null
@@ -596,11 +619,16 @@ export type Database = {
           confirmed_by?: string | null
           confirmed_by_name?: string | null
           expected_at_confirm?: number
+          expense_id?: string | null
           id?: string
           idem_key?: string
           notes?: string | null
+          other_charges?: number
+          other_charges_note?: string | null
           payout_ref?: string | null
           previous_portion?: number
+          previously_collected?: number
+          previously_deducted?: number
           received_amount?: number
           received_date?: string
           transfer_ref?: string | null
@@ -4841,20 +4869,26 @@ export type Database = {
           cashout_amount: number | null
           cashout_date: string | null
           cashout_ref: string | null
+          category: string | null
           cod: number | null
           cod_differs_from_order: boolean | null
           cod_due: number | null
+          collected_in_cash_earlier: number | null
           collection_status: string | null
           created_in_bosta_at: string | null
           customer_full_name: string | null
           deducted_in_cash_earlier: number | null
           deposited_at: string | null
+          deposited_date: string | null
           detail_checked_at: string | null
           exception_code: number | null
           expected_net: number | null
+          expense_status: string | null
           fee: number | null
           fee_breakdown: Json | null
           fee_final: boolean | null
+          first_archived_at: string | null
+          in_window: boolean | null
           kind: string | null
           match_note: string | null
           match_status: string | null
@@ -4867,6 +4901,7 @@ export type Database = {
           received_amount: number | null
           received_date: string | null
           scope: string | null
+          settlement_status: string | null
           shipment_id: string | null
           state: number | null
           terminal_at: string | null
@@ -4947,6 +4982,13 @@ export type Database = {
             foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
             columns: ["receipt_id"]
             isOneToOne: false
+            referencedRelation: "fin_bosta_cod_reversals"
+            referencedColumns: ["receipt_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
             referencedRelation: "fin_bosta_fee_offsets"
             referencedColumns: ["receipt_id"]
           },
@@ -4958,18 +5000,22 @@ export type Database = {
           cashout_amount: number | null
           cashout_date: string | null
           cashout_ref: string | null
+          category: string | null
           cod: number | null
           cod_differs_from_order: boolean | null
           cod_due: number | null
           created_in_bosta_at: string | null
           customer_full_name: string | null
           deposited_at: string | null
+          deposited_date: string | null
           detail_checked_at: string | null
           exception_code: number | null
           expected_net: number | null
           fee: number | null
           fee_breakdown: Json | null
           fee_final: boolean | null
+          first_archived_at: string | null
+          in_window: boolean | null
           kind: string | null
           match_note: string | null
           match_status: string | null
@@ -5043,32 +5089,38 @@ export type Database = {
       }
       bosta_payout_summary: {
         Row: {
+          balance_impact: number | null
           bosta_amount: number | null
-          cod: number | null
+          cod_orders: number | null
           confirmed_by_name: string | null
           description: string | null
           difference: number | null
-          expected_net: number | null
-          fees: number | null
+          expected_transfer: number | null
+          fees_cod: number | null
           fees_final: boolean | null
+          fees_other: number | null
+          gross_cod: number | null
+          lines: number | null
           open_lines: number | null
+          other_charges: number | null
           payout_date: string | null
-          previous_lines: number | null
-          previous_portion: number | null
+          previously_collected: number | null
+          previously_deducted: number | null
           receipt_id: string | null
           received_amount: number | null
           received_date: string | null
+          reconciliation_adjustment: number | null
           reference: string | null
           status: string | null
-          unmatched_amount: number | null
           unmatched_lines: number | null
-          workflow_lines: number | null
+          window_lines: number | null
         }
         ComputedFields: never
         Relationships: []
       }
       bosta_receipt_orders: {
         Row: {
+          cod: number | null
           order_id: string | null
         }
         ComputedFields: never
@@ -5130,13 +5182,18 @@ export type Database = {
           difference: number | null
           expected_at_confirm: number | null
           expected_now: number | null
+          expense_id: string | null
           fees_final: boolean | null
           id: string | null
           idem_key: string | null
           notes: string | null
           orders: number | null
+          other_charges: number | null
+          other_charges_note: string | null
           payout_ref: string | null
           previous_portion: number | null
+          previously_collected: number | null
+          previously_deducted: number | null
           received_amount: number | null
           received_date: string | null
           transfer_ref: string | null
@@ -5173,6 +5230,62 @@ export type Database = {
             columns: ["cash_txn_id"]
             isOneToOne: false
             referencedRelation: "fin_possible_duplicate_movements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_bosta_cod_reversals: {
+        Row: {
+          amount: number | null
+          entry_date: string | null
+          order_id: string | null
+          payout_ref: string | null
+          receipt_id: string | null
+          recognised_on: string | null
+          ref: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -5461,6 +5574,17 @@ export type Database = {
           note: string | null
           order_id: string | null
           order_number: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_order_legacy_cod: {
+        Row: {
+          basis: string | null
+          entry_date: string | null
+          gross: number | null
+          order_id: string | null
+          ref: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -5765,7 +5889,7 @@ export type Database = {
         Returns: Json
       }
       bosta_collections_summary: {
-        Args: Record<PropertyKey, never>
+        Args: { p_from?: string; p_to?: string }
         Returns: Json
       }
       bosta_confirm_receipt: { Args: { p: Json }; Returns: Json }
@@ -5787,6 +5911,7 @@ export type Database = {
           p_account: string
           p_amount: number
           p_date: string
+          p_other_charges?: number
           p_payout_ref: string
           p_trackings: string[]
         }
