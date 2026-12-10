@@ -11,6 +11,7 @@ import {
   normalizeShopDomain,
   validateShopDomain,
 } from "@/lib/shopify-auth.server";
+import { isTransientError } from "@/lib/transient-errors";
 import type { Database } from "@/integrations/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -267,6 +268,17 @@ export async function runOrderSync(
             { ok: false, skipped: true, error: "An order sync is already running. Try again in a few minutes." },
             { status: 409 },
           );
+        }
+        // The lease function exists but the database did not answer (outage / restart):
+        // do not start a sync that would fail half-way; the checkpoint is unchanged.
+        if (runLease === "unavailable" && typeof (supabaseAdmin as { rpc?: unknown }).rpc === "function") {
+          const ping = await supabaseAdmin.from("shopify_sync_settings").select("id").limit(1);
+          if (ping.error && isTransientError(ping.error)) {
+            return Response.json(
+              { ok: false, skipped: true, retryable: true, error: "The database is temporarily unavailable. The sync will run again automatically." },
+              { status: 503 },
+            );
+          }
         }
         try {
 
