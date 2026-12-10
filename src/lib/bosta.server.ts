@@ -9,8 +9,12 @@ import {
   extractFees,
   feeFieldInventory,
   locationKey,
+  matchDelivery,
   matchLocation,
   normPhone,
+  terminalAt,
+  walletInfo,
+  type MatchOrder,
   payloadProblems,
   type BostaLocation,
 } from "@/lib/bosta";
@@ -338,7 +342,7 @@ export async function linkExistingShipment(
   db: any,
   orderId: string,
   tracking: string,
-  user: { id: string; name: string },
+  user: { id: string | null; name: string },
 ) {
   const trk = String(tracking).replace(/\D/g, "");
   if (!trk) return { ok: false, error: "اكتب رقم التتبع" };
@@ -607,4 +611,261 @@ async function probeFeeFields(db: any, tracking: string[] = []) {
   };
   await db.from("bosta_settings").update({ probe, probe_at: probe.at }).eq("id", true);
   return { samples: samples.length, list_status: list?.status ?? null };
+}
+
+// ---------------------------------------------------------------- collections
+const COLLECTIONS_FROM = "2026-12-09";
+const DISCOVER_CREATED_FROM = Date.parse("2026-11-25T00:00:00Z");
+const cairoDate = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(iso)) : null;
+
+function basicRow(d: any) {
+  const { state, exceptionCode } = detailState(d);
+  return {
+    tracking_number: String(d.trackingNumber),
+    bosta_delivery_id: d?._id ?? null,
+    type_code: d?.type?.code != null ? Number(d.type.code) : null,
+    state,
+    exception_code: exceptionCode,
+    created_in_bosta_at: toIso(d?.createdAt),
+    terminal_at: terminalAt(d),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Bosta collections sync (inside the 30-minute App Workflow). Reads only: Bosta deliveries
+ * (list + details), wallet cashouts. Writes only the Bosta mirror tables, links a delivery
+ * to an order when the match is certain, and records events/costs as before. It never
+ * changes order status, archive, collections or cash — receipts are confirmed by the owner.
+ */
+export async function runBostaCollectionsSync(db: any) {
+  if (!bostaConfigured()) return { ok: true, skipped: "BOSTA_API_KEY not set" };
+  const out: Record<string, unknown> = { at: new Date().toISOString() };
+
+  // 1) discover recent deliveries (dashboard-created ones included)
+  let discovered = 0;
+  for (let page = 1; page <= 8; page++) {
+    const r = await bosta("/deliveries/search", {
+      method: "POST",
+      body: JSON.stringify({ limit: 50, page, sortBy: "-updatedAt" }),
+    });
+    if (!r.ok) {
+      out.list_status = r.status;
+      out.list_error = r.error;
+      break;
+    }
+    const arr: any[] = r.json?.data?.deliveries ?? [];
+    const rows = arr
+      .filter(
+        (d) => d?.trackingNumber && Date.parse(toIso(d?.createdAt) ?? "") >= DISCOVER_CREATED_FROM,
+      )
+      .map((d) => ({
+        ...basicRow(d),
+        cod: Number(d?.cod ?? 0),
+        list_seen_at: new Date().toISOString(),
+      }));
+    if (rows.length) {
+      const { error } = await db
+        .from("bosta_deliveries")
+        .upsert(rows, { onConflict: "tracking_number" });
+      if (error) out.list_save_error = error.message;
+      discovered += rows.length;
+    }
+    const oldest = Math.min(...arr.map((d) => Date.parse(toIso(d?.updatedAt) ?? "") || Infinity));
+    if (arr.length < 50 || oldest < DISCOVER_CREATED_FROM) break;
+  }
+  out.discovered = discovered;
+
+  // 2) shipments sent/linked in the app are linked by definition
+  const { data: ships } = await db
+    .from("bosta_shipments")
+    .select("id,order_id,tracking_number,bosta_delivery_id")
+    .eq("status", "created")
+    .not("tracking_number", "is", null);
+  for (const s of (ships ?? []) as any[]) {
+    const { data: ex } = await db
+      .from("bosta_deliveries")
+      .select("tracking_number,order_id,shipment_id")
+      .eq("tracking_number", s.tracking_number)
+      .maybeSingle();
+    if (ex && ex.order_id === s.order_id && ex.shipment_id === s.id) continue;
+    await db.from("bosta_deliveries").upsert(
+      {
+        tracking_number: s.tracking_number,
+        bosta_delivery_id: s.bosta_delivery_id,
+        order_id: s.order_id,
+        shipment_id: s.id,
+        match_status: "linked",
+        match_note: "sent or linked in the app",
+      },
+      { onConflict: "tracking_number" },
+    );
+  }
+
+  // 3) details: match new deliveries, fetch wallet (fees, net, cashout) for finished ones
+  const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+  const { data: todo } = await db
+    .from("bosta_deliveries")
+    .select(
+      "tracking_number,order_id,shipment_id,match_status,state,terminal_at,cashout_ref,detail_checked_at,created_in_bosta_at",
+    )
+    .or(
+      `match_status.eq.pending,and(cashout_ref.is.null,terminal_at.gte.2026-12-07,or(detail_checked_at.is.null,detail_checked_at.lt."${twoHoursAgo}")),and(order_id.not.is.null,fees.is.null,terminal_at.gte.2026-12-07,or(detail_checked_at.is.null,detail_checked_at.lt."${twoHoursAgo}"))`,
+    )
+    .order("match_status", { ascending: false })
+    .limit(25);
+  const list = (todo ?? []) as any[];
+  let orders: MatchOrder[] = [];
+  const taken = new Set<string>();
+  if (list.some((x) => x.match_status === "pending")) {
+    const { data: os } = await db
+      .from("orders")
+      .select("id,order_number,phone,second_phone,order_date")
+      .gte("order_date", "2026-11-01");
+    orders = (os ?? []) as MatchOrder[];
+    const { data: linked } = await db
+      .from("bosta_deliveries")
+      .select("order_id")
+      .not("order_id", "is", null);
+    for (const l of (linked ?? []) as any[]) taken.add(l.order_id);
+  }
+  const stats = { details: 0, linked: 0, unmatched: 0, ambiguous: 0, previous: 0, errors: 0 };
+  for (const row of list) {
+    const r = await bosta(`/deliveries/business/${encodeURIComponent(row.tracking_number)}`);
+    if (!r.ok) {
+      stats.errors++;
+      await db
+        .from("bosta_deliveries")
+        .update({ detail_checked_at: new Date().toISOString() })
+        .eq("tracking_number", row.tracking_number);
+      continue;
+    }
+    stats.details++;
+    const d = r.json?.data ?? r.json;
+    const patch: Record<string, unknown> = {
+      ...basicRow({ ...d, trackingNumber: row.tracking_number }),
+      ...walletInfo(d),
+      detail_checked_at: new Date().toISOString(),
+    };
+    if (row.match_status === "pending") {
+      const term = patch.terminal_at as string | null;
+      if (term && (cairoDate(term) ?? "") < COLLECTIONS_FROM) {
+        // finished before the workflow: previous workflow, never linked or costed here
+        patch.match_status = "not_needed";
+        patch.match_note = "finished before " + COLLECTIONS_FROM;
+        stats.previous++;
+      } else {
+        const m = matchDelivery(d, orders, taken);
+        patch.match_status = m.status;
+        patch.match_note = m.note;
+        if (m.status === "linked" && m.order) {
+          taken.add(m.order.id);
+          patch.order_id = m.order.id;
+          const link = await linkExistingShipment(db, m.order.id, row.tracking_number, {
+            id: null,
+            name: "Bosta sync",
+          }).catch((e) => ({ ok: false, error: String(e) }));
+          if ((link as any).ok) {
+            const { data: s } = await db
+              .from("bosta_shipments")
+              .select("id")
+              .eq("tracking_number", row.tracking_number)
+              .neq("status", "failed")
+              .maybeSingle();
+            patch.shipment_id = s?.id ?? null;
+          } else {
+            patch.match_note = `${m.note}; cost sync not attached: ${(link as any).error}`;
+          }
+          stats.linked++;
+        } else if (m.status === "ambiguous") stats.ambiguous++;
+        else stats.unmatched++;
+      }
+    }
+    const { error } = await db
+      .from("bosta_deliveries")
+      .update(patch)
+      .eq("tracking_number", row.tracking_number);
+    if (error) out.detail_save_error = error.message;
+  }
+  Object.assign(out, stats);
+
+  // 4) cashouts (payout references, dates and amounts) when the API allows it
+  const w = await bosta("/wallet/transactions?page=1&pageSize=50");
+  out.wallet_status = w.status;
+  if (w.ok) {
+    const rows = ((w.json?.data?.list ?? []) as any[])
+      .filter((t) => Number(t?.category) === 2 && t?.transaction_id)
+      .map((t) => ({
+        reference: String(t.transaction_id),
+        payout_date: String(t.transaction_date ?? "").slice(0, 10) || null,
+        amount: Number(t.amount),
+        description: t.description ? String(t.description).split(" ")[0] : null,
+        method: t.payoutMethod ?? null,
+        seen_at: new Date().toISOString(),
+      }));
+    if (rows.length) await db.from("bosta_payouts").upsert(rows, { onConflict: "reference" });
+    out.payouts = rows.length;
+  } else out.wallet_error = w.error;
+
+  await db.from("bosta_settings").update({ collections_sync: out }).eq("id", true);
+  return { ok: true, ...out };
+}
+
+/** Owner/team links a Bosta delivery to an order by order number (verified by phone or reference). */
+export async function linkDeliveryToOrder(
+  db: any,
+  tracking: string,
+  orderNumber: string,
+  user: { id: string; name: string },
+) {
+  const trk = String(tracking).replace(/\D/g, "");
+  const num = String(orderNumber).trim().startsWith("#")
+    ? String(orderNumber).trim()
+    : `#${String(orderNumber).trim()}`;
+  const { data: order } = await db
+    .from("orders")
+    .select("id,order_number,phone,second_phone,order_date")
+    .eq("order_number", num)
+    .maybeSingle();
+  if (!order) return { ok: false, error: `الأوردر ${num} مش موجود` };
+  const r = await bosta(`/deliveries/business/${encodeURIComponent(trk)}`);
+  if (!r.ok) return { ok: false, error: `مش لاقيين الشحنة في بوسطة: ${r.error}` };
+  const d = r.json?.data ?? r.json;
+  const m = matchDelivery(d, [order], new Set());
+  if (m.status !== "linked") {
+    // the date window is not a reason to refuse an explicit choice; the phone/reference is
+    const phones = [normPhone(order.phone), normPhone(order.second_phone)].filter(Boolean);
+    const bp = [normPhone(d?.receiver?.phone), normPhone(d?.receiver?.secondPhone)].filter(Boolean);
+    if (!bp.some((p) => phones.includes(p)))
+      return { ok: false, error: "الشحنة دي لعميل تاني (رقم الموبايل مش مطابق)" };
+  }
+  const term = terminalAt(d);
+  let shipmentId: string | null = null;
+  if (!term || (cairoDate(term) ?? "") >= COLLECTIONS_FROM) {
+    const link = await linkExistingShipment(db, order.id, trk, user);
+    if ((link as any).ok) {
+      const { data: s } = await db
+        .from("bosta_shipments")
+        .select("id")
+        .eq("tracking_number", trk)
+        .neq("status", "failed")
+        .maybeSingle();
+      shipmentId = s?.id ?? null;
+    }
+  }
+  const { error } = await db.from("bosta_deliveries").upsert(
+    {
+      ...basicRow({ ...d, trackingNumber: trk }),
+      ...walletInfo(d),
+      order_id: order.id,
+      shipment_id: shipmentId,
+      match_status: "linked",
+      match_note: `linked by ${user.name}`,
+      detail_checked_at: new Date().toISOString(),
+    },
+    { onConflict: "tracking_number" },
+  );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, order_number: order.order_number };
 }

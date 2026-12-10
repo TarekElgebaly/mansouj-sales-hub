@@ -465,6 +465,17 @@ export function OverviewTab({ onNavigate }: { onNavigate: Nav }) {
             />
           )}
           <Kpi
+            ar="مستحقات بوسطة"
+            en="Bosta owes (not cash yet)"
+            value={K?.bosta?.bosta_owes_net}
+            note={
+              K?.bosta
+                ? `${K.bosta.delivered_awaiting_orders} اتسلم ولسه ما اتحصلش · في الطريق ${Math.round(Number(K.bosta.in_transit_cod))}`
+                : undefined
+            }
+            onClick={() => onNavigate("cash", "bosta")}
+          />
+          <Kpi
             ar="متوقع من شركات الشحن"
             en="Expected courier collections"
             value={K?.receivables?.cod_with_couriers}

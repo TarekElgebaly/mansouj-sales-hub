@@ -99,6 +99,21 @@
             "timeoutMs": 240000
           }
         }
+      },
+      {
+        "id": "node-5",
+        "label": "Bosta collections sync",
+        "step": {
+          "stepId": "bosta-collections",
+          "description": "Reads Bosta deliveries (including ones created in Bosta's dashboard), their actual fees, Bosta's net and the payout (cashout) they were paid in, and Bosta's cashout list.\n- Links a delivery to an order only when certain (order number, or exactly one order with the customer's phone in the 21 days before); otherwise it is listed as unmatched for the team.\n- Deliveries finished before 2026-12-09 are left to the previous workflow.\n- Never changes order status, archive, collections or cash: Bosta money enters cash only when the owner confirms the receipt in AI CFO → Cash → Bosta.\nNever fails the order sync.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 240000
+          }
+        }
       }
     ],
     "edges": [
@@ -120,6 +135,11 @@
       {
         "source": "node-3",
         "target": "node-4",
+        "order": {}
+      },
+      {
+        "source": "node-4",
+        "target": "node-5",
         "order": {}
       }
     ],

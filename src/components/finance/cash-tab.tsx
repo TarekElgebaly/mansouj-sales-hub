@@ -46,6 +46,10 @@ const SRC: Record<string, string> = {
   opening: "رصيد افتتاحي",
   order_collection: "تحصيل COD",
   order_refund: "مرتجع لعميل",
+  cancelled_shipping_loss: "شحن أوردر ملغي",
+  shipping_cost_adjustment: "تعديل تكلفة شحن",
+  prepaid_order_shipping: "شحن أوردر كاشير",
+  bosta_fee_offset: "رسوم بوسطة اتسوّت في التحويل",
 };
 const KINDS: Record<string, string> = {
   bank: "بنك",
@@ -131,7 +135,22 @@ export function CashTab() {
           }
         />
         <Stat
-          label="متوقع من شركات الشحن"
+          label="بوسطة: اتسلمت ولسه ما اتحصلتش"
+          value={P?.bosta?.delivered_awaiting_cod}
+          hint={
+            P?.bosta
+              ? `${P.bosta.delivered_awaiting_orders} أوردر · مستحق صافي ${egp(Number(P.bosta.bosta_owes_net))} · مش في الكاش`
+              : undefined
+          }
+        />
+        <Stat
+          label="بوسطة: COD في الطريق"
+          value={P?.bosta?.in_transit_cod}
+          tone="muted"
+          hint={P?.bosta ? `${P.bosta.in_transit_orders} شحنة` : undefined}
+        />
+        <Stat
+          label="شركات شحن تانية (قديم)"
           value={P?.receivables?.cod_with_couriers}
           hint={P ? `${P.receivables.cod_orders} أوردر اتشحن` : undefined}
         />

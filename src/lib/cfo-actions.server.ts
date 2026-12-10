@@ -289,6 +289,135 @@ export const ACTION_KINDS: Record<string, Kind> = {
     },
   },
 
+  bosta_receipt: {
+    describe:
+      "Confirm money actually RECEIVED from Bosta (only when the owner says it arrived): a whole Bosta payout (payout_ref) or specific delivered orders (order_numbers), with the actual amount, date and receiving account. Adds the actual amount to cash once, links it to the orders/payout, records any difference for investigation (never written off). Get the figures from bosta_collections first.",
+    parameters: {
+      type: "object",
+      properties: {
+        payout_ref: {
+          type: "string",
+          description: "Bosta cashout reference (from bosta_collections payouts)",
+        },
+        order_numbers: { type: "array", items: { type: "string" } },
+        amount: { type: "number", description: "actual amount received" },
+        date: dateP,
+        account: { type: "string" },
+        transfer_ref: { type: "string" },
+        notes: { type: "string" },
+      },
+      required: ["amount", "account"],
+    },
+    async plan({ db }, p) {
+      const amount = num(p.amount);
+      const date = p.date ?? today();
+      need(amount >= 0, "amount must be >= 0");
+      need(isDate(date), "bad date");
+      need(p.payout_ref || (p.order_numbers ?? []).length, "give payout_ref or order_numbers");
+      const acc = await account(db, p.account);
+      let trackings: string[] = [];
+      if (!p.payout_ref) {
+        const nums = (p.order_numbers as string[]).map((n) =>
+          String(n).startsWith("#") ? String(n) : `#${n}`,
+        );
+        const { data } = await db
+          .from("bosta_collection_lines")
+          .select("tracking_number,order_number")
+          .in("order_number", nums)
+          .eq("scope", "workflow");
+        trackings = (data ?? []).map((r: any) => r.tracking_number);
+        const found = new Set((data ?? []).map((r: any) => r.order_number));
+        const missing = nums.filter((n) => !found.has(n));
+        need(!missing.length, `Not delivered Bosta orders of the workflow: ${missing.join(", ")}`);
+      }
+      const { data: pv, error } = await db.rpc("bosta_receipt_preview", {
+        p_trackings: p.payout_ref ? null : trackings,
+        p_payout_ref: p.payout_ref ?? null,
+        p_amount: amount,
+        p_date: date,
+        p_account: acc!.id,
+      });
+      if (error) throw new Error(error.message);
+      need(pv.ok, (pv.errors ?? []).join("; "));
+      const diff = Number(pv.difference);
+      return {
+        params: {
+          payout_ref: p.payout_ref ?? null,
+          trackings: pv.trackings,
+          amount,
+          date,
+          account_id: acc!.id,
+          account_name: acc!.name,
+          transfer_ref: p.transfer_ref ?? null,
+          notes: p.notes ?? null,
+          expected_total: Number(pv.expected_total),
+        },
+        dedupe: `bosta_receipt:${p.payout_ref ?? [...pv.trackings].sort().join(",")}`,
+        preview: {
+          title: `استلام من بوسطة · ${money(amount)} ج · ${acc!.name}`,
+          lines: [
+            `التاريخ: ${date}`,
+            p.payout_ref ? `تحويل بوسطة: ${p.payout_ref}` : `${pv.items.length} أوردر`,
+            ...pv.items
+              .slice(0, 12)
+              .map(
+                (i: any) =>
+                  `${i.order_number}: تحصيل ${money(Number(i.cod))} − رسوم ${money(Number(i.fee))}${i.fee_final ? "" : " (تقديري)"} = ${money(Number(i.expected_net))}`,
+              ),
+            `المتوقع: ${money(Number(pv.expected_total))} · الفعلي: ${money(amount)} · الفرق: ${money(diff)}`,
+            Number(pv.previous_portion)
+              ? `منه ${money(Number(pv.previous_portion))} لأوردرات اتسلمت قبل 9 ديسمبر (متسجلة في الكاش قبل كده)`
+              : "",
+            Number(pv.fees_deducted_earlier_returned)
+              ? `رسوم اتخصمت من الكاش قبل كده وهترجع لأنها اتخصمت في التحويل: ${money(Number(pv.fees_deducted_earlier_returned))}`
+              : "",
+          ].filter(Boolean),
+          impact: [
+            {
+              label: `رصيد ${acc!.name}`,
+              before: Number(pv.balance_before),
+              after: Number(pv.balance_after),
+              change: Number(pv.balance_after) - Number(pv.balance_before),
+            },
+          ],
+          warnings: [
+            Math.abs(diff) >= 0.5 ? `فيه فرق ${money(diff)} ج — هيتسجل للمراجعة ومش هيتشطب.` : "",
+            pv.all_fees_final ? "" : "فيه رسوم لسه تقديرية (200) — لما بوسطة تأكدها الفرق هيظهر.",
+          ].filter(Boolean),
+        },
+      };
+    },
+    async execute({ db }, p, id) {
+      const { data, error } = await db.rpc("bosta_confirm_receipt", {
+        p: {
+          idem_key: `cfo:${id}`,
+          payout_ref: p.payout_ref,
+          trackings: p.trackings,
+          amount: p.amount,
+          date: p.date,
+          account_id: p.account_id,
+          transfer_ref: p.transfer_ref,
+          notes: p.notes,
+          expected_total: p.expected_total,
+          cfo_action_id: id,
+        },
+      });
+      if (error) throw new Error(error.message);
+      return {
+        result: data,
+        links: [{ label: "بوسطة", href: "/ai-cfo?s=cash&sub=bosta" }],
+      };
+    },
+    async reverse({ db }, a) {
+      const { data, error } = await db.rpc("bosta_void_receipt", {
+        p_id: a.result?.receipt_id,
+        p_reason: "AI CFO reversal approved by owner",
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+  },
+
   supplier_invoice: {
     describe:
       "Register a posted supplier purchase invoice (header) with its payment option: credit (owed, no cash change), cash/bank/instapay (paid now from an account, full or partial), or cheque (cash drops only when the cheque clears). For an uploaded invoice file use the upload in the chat instead (it creates a draft with lines).",

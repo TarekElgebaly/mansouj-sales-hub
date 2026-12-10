@@ -1,7 +1,13 @@
 // Small Bosta actions: save a district choice, resolve an uncertain submission.
 import { createFileRoute } from "@tanstack/react-router";
 import { requireRoles } from "@/lib/route-auth.server";
-import { linkExistingShipment, refreshLocations, resolveUnknown } from "@/lib/bosta.server";
+import {
+  linkDeliveryToOrder,
+  linkExistingShipment,
+  refreshLocations,
+  resolveUnknown,
+  runBostaCollectionsSync,
+} from "@/lib/bosta.server";
 
 export const Route = createFileRoute("/api/bosta/manage")({
   server: {
@@ -60,6 +66,25 @@ export const Route = createFileRoute("/api/bosta/manage")({
             },
           );
           return Response.json(r, { status: r.ok ? 200 : 400 });
+        }
+        if (b.action === "link_delivery") {
+          const { data: prof } = await db
+            .from("profiles")
+            .select("full_name,email")
+            .eq("id", auth.userId)
+            .maybeSingle();
+          const r = await linkDeliveryToOrder(
+            db,
+            String(b.tracking_number ?? ""),
+            String(b.order_number ?? ""),
+            { id: auth.userId, name: prof?.full_name || prof?.email || "user" },
+          );
+          return Response.json(r, { status: r.ok ? 200 : 400 });
+        }
+        if (b.action === "collections_sync") {
+          if (!auth.roles.includes("admin"))
+            return Response.json({ error: "admin only" }, { status: 403 });
+          return Response.json(await runBostaCollectionsSync(db));
         }
         if (b.action === "refresh_locations") {
           if (!auth.roles.includes("admin"))

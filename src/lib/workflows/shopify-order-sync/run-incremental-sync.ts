@@ -101,3 +101,18 @@ export async function runBostaSyncStep(): Promise<{
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+export async function runBostaCollectionsStep(): Promise<{
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { runBostaCollectionsSync } = await import("@/lib/bosta.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { ok: true, result: await runBostaCollectionsSync(supabaseAdmin as any) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
