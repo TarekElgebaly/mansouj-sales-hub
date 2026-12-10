@@ -821,25 +821,55 @@ export async function runBostaCollectionsSync(db: any) {
     out.payouts = rows.length;
   } else out.wallet_error = w.error;
 
-  // 5) capability check: transfer receipts by reference (figures only, nothing personal)
+  // 5) Bosta's own receipt for each transfer of this workflow (amount, date, collected, fees,
+  //    pickup fees, other charges). Figures only: bank account and beneficiary are never stored.
+  //    Not re-read once read from the API or once the owner confirmed the transfer.
   const { data: refs } = await db
     .from("bosta_deliveries")
     .select("cashout_ref")
     .not("cashout_ref", "is", null)
     .gte("deposited_at", "2026-12-08T00:00:00Z")
-    .limit(200);
-  const uniq = [...new Set(((refs ?? []) as any[]).map((r) => r.cashout_ref))].slice(0, 5);
-  const probe: any[] = [];
-  for (const ref of uniq) {
+    .limit(500);
+  const known = new Set<string>();
+  const { data: done } = await db.from("bosta_payouts").select("reference,source");
+  for (const p of (done ?? []) as any[]) if (p.source === "bosta_api") known.add(p.reference);
+  const { data: confirmed } = await db
+    .from("bosta_receipts")
+    .select("payout_ref")
+    .is("voided_at", null)
+    .not("payout_ref", "is", null);
+  for (const r of (confirmed ?? []) as any[]) known.add(r.payout_ref);
+  const todoRefs = [...new Set(((refs ?? []) as any[]).map((r) => String(r.cashout_ref)))]
+    .filter((r) => !known.has(r))
+    .slice(0, 10);
+  const receipts: any[] = [];
+  for (const ref of todoRefs) {
     const r = await bosta(`/wallet/receipt/${encodeURIComponent(ref)}/2`);
-    probe.push({
-      ref,
-      status: r.status,
-      error: r.ok ? undefined : r.error,
-      receipt: r.ok ? parseTransferReceipt(r.json) : undefined,
-    });
+    const rec = r.ok ? parseTransferReceipt(r.json) : null;
+    receipts.push({ ref, status: r.status, ok: !!rec, error: rec ? undefined : r.error });
+    if (!rec || (rec.reference && rec.reference !== ref)) continue;
+    await db.from("bosta_payouts").upsert(
+      {
+        reference: ref,
+        payout_date: rec.date,
+        amount: rec.amount,
+        description: ref,
+        collected: rec.collected,
+        bosta_fees: rec.bosta_fees,
+        pickup_fees: rec.pickup_fees,
+        other_charges: rec.other_charges,
+        other_credits: rec.other_credits,
+        parts: rec.parts,
+        consistent: rec.consistent,
+        source: "bosta_api",
+        fetched_at: new Date().toISOString(),
+        note: null,
+        seen_at: new Date().toISOString(),
+      },
+      { onConflict: "reference" },
+    );
   }
-  out.receipt_probe = probe;
+  out.receipts = receipts;
 
   await db.from("bosta_settings").update({ collections_sync: out }).eq("id", true);
   return { ok: true, ...out };
