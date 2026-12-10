@@ -452,7 +452,9 @@ export function parseTransferReceipt(json: any) {
   const d = json?.data ?? json;
   if (!d || d.amount == null) return null;
   const parts: Record<string, { amount: number; orders: number | null }> = {};
-  for (const [k, v] of Object.entries((d.receiptData ?? {}) as Record<string, any>)) {
+  for (const [k, v] of Object.entries(
+    (d.receiptData ?? {}) as Record<string, { amount?: unknown; number_of_orders?: unknown }>,
+  )) {
     const amt = toNum(v?.amount);
     if (amt == null || amt === 0) continue;
     parts[k] = {

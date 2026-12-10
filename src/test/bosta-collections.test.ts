@@ -158,3 +158,45 @@ describe("Bosta collections helpers", () => {
     expect(pickBySkus("ta7", c, items)).toBeNull();
   });
 });
+
+import { parseTransferReceipt } from "@/lib/bosta";
+describe("Bosta transfer receipt", () => {
+  it("THUCOD10DEC26: amount, pickup fees, no bank details", () => {
+    const r = parseTransferReceipt({
+      data: {
+        transaction_id: "THUCOD10DEC26",
+        receiptData: {
+          cash_collection_cycle: { amount: 7000, category: 0, number_of_orders: 3 },
+          bosta_fees_cycle: { amount: 686.28, category: 1, number_of_orders: 3 },
+          compensation: {},
+          pickup_fees: { category: 13, number_of_orders: "2", amount: "70.00" },
+        },
+        payoutIdentifier: "1000xxxx",
+        beneficiaryName: "x",
+        transactionDate: "2026-12-10T00:00:00.000Z",
+        amount: 6243.72,
+      },
+    });
+    expect(r).toMatchObject({
+      reference: "THUCOD10DEC26",
+      date: "2026-12-10",
+      amount: 6243.72,
+      collected: 7000,
+      bosta_fees: 686.28,
+      pickup_fees: 70,
+      other_charges: 0,
+      consistent: true,
+    });
+    expect(JSON.stringify(r)).not.toContain("1000xxxx");
+  });
+  it("flags a receipt whose lines don't explain the amount", () => {
+    const r = parseTransferReceipt({
+      data: {
+        transaction_id: "X",
+        amount: 100,
+        receiptData: { cash_collection_cycle: { amount: 300 } },
+      },
+    });
+    expect(r?.consistent).toBe(false);
+  });
+});

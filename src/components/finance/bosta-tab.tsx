@@ -22,13 +22,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { egp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BOSTA_STATES } from "@/lib/bosta";
 import { Chip, Empty, Note, Section, Stat } from "./fin-ui";
 import { usePeriod } from "./period-filter";
 
 const db = supabase as any;
+// money here is reconciled to the piastre, so show it (the shared egp() rounds to pounds)
+const egp = (v: number | null | undefined) =>
+  new Intl.NumberFormat("en-EG", {
+    style: "currency",
+    currency: "EGP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(v ?? 0));
 const cairoToday = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
 const sel = "h-9 w-full rounded-md border bg-background px-2 text-sm";
@@ -103,6 +110,11 @@ async function api(path: string, body: unknown) {
 }
 
 type Target = { payout?: any; trackings?: string[]; label: string; expected: number };
+const SOURCE: Record<string, string> = {
+  bosta_api: "من بوسطة تلقائي",
+  bosta_dashboard_verified: "إيصال بوسطة متراجع",
+  manual_from_bosta_receipt: "متكتب من إيصال بوسطة",
+};
 
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: any }) {
   return (
@@ -170,6 +182,7 @@ export function BostaTab() {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState<Target | null>(null);
   const [voiding, setVoiding] = useState<any>(null);
+  const [reporting, setReporting] = useState<any>(null);
   const [syncing, setSyncing] = useState(false);
 
   const S = summary.data as any;
@@ -422,6 +435,7 @@ export function BostaTab() {
               const isOpen = open.has(p.reference);
               const items = all.filter((l) => l.cashout_ref === p.reference);
               const canConfirm = p.status === "pending" && !p.unmatched_lines;
+              const hasReport = p.reported_amount != null;
               return (
                 <div key={p.reference} className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -448,13 +462,34 @@ export function BostaTab() {
                         {egp(n(p.fees_cod))} − رسوم أوردرات تانية {egp(n(p.fees_other))}
                         {p.unmatched_lines ? ` · ${p.unmatched_lines} شحنة محتاجة تحديد` : ""}
                       </div>
+                      {p.status === "pending" ? (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {p.ready_to_confirm ? (
+                            <Chip tone="good">جاهز للتأكيد · كل الأرقام من بوسطة</Chip>
+                          ) : !hasReport ? (
+                            <Chip tone="warn">مبلغ التحويل من بوسطة لسه مش متاح</Chip>
+                          ) : (
+                            <>
+                              {!p.report_shipments_complete ? (
+                                <Chip tone="warn">إيصال بوسطة فيه شحنات مش ظاهرة هنا</Chip>
+                              ) : null}
+                              {Math.abs(n(p.reported_gap)) >= 0.5 ? (
+                                <Chip tone="bad">فرق مع إيصال بوسطة {egp(n(p.reported_gap))}</Chip>
+                              ) : null}
+                              {!p.fees_final ? <Chip tone="warn">فيه رسوم تقديرية</Chip> : null}
+                            </>
+                          )}
+                        </div>
+                      ) : null}
                     </button>
                     <div className="flex items-center gap-2">
                       <div className="text-end">
                         <div className="text-sm font-semibold tabular-nums">
-                          {egp(n(p.expected_transfer))}
+                          {egp(n(hasReport ? p.reported_amount : p.expected_after_charges))}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">المتوقع يوصل</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {hasReport ? "بوسطة حوّلت" : "المتوقع (من الشحنات)"}
+                        </div>
                       </div>
                       {canConfirm ? (
                         <Button
@@ -464,7 +499,7 @@ export function BostaTab() {
                             setTarget({
                               payout: p,
                               label: p.reference,
-                              expected: n(p.bosta_amount ?? p.expected_transfer),
+                              expected: n(hasReport ? p.reported_amount : p.expected_after_charges),
                             })
                           }
                         >
@@ -473,11 +508,39 @@ export function BostaTab() {
                       ) : null}
                     </div>
                   </div>
+                  {p.status === "pending" && !hasReport ? (
+                    <div className="mt-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={() => setReporting(p)}
+                      >
+                        إدخال أرقام إيصال بوسطة
+                      </Button>
+                    </div>
+                  ) : null}
                   <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
+                    {hasReport ? (
+                      <>
+                        <Mini k="بوسطة: تحويل" v={p.reported_amount} />
+                        <Mini k="بوسطة: بيك أب ورسوم أخرى" v={p.reported_charges_net} />
+                      </>
+                    ) : null}
+                    <Mini k="رسوم شحن الأوردرات" v={n(p.fees_cod) + n(p.fees_other)} />
                     <Mini k="رسوم متخصمة قبل كده" v={p.previously_deducted} />
                     <Mini k="تحصيل متسجل قبل كده" v={p.previously_collected} />
                     <Mini k="تسوية" v={p.reconciliation_adjustment} />
-                    <Mini k="وصل فعلاً" v={p.received_amount} />
+                    <Mini k="إنت أكدت" v={p.received_amount} />
+                    {p.received_amount == null ? (
+                      <Mini
+                        k="الأثر المتوقع على الرصيد"
+                        v={
+                          n(hasReport ? p.reported_amount : p.expected_after_charges) +
+                          n(p.reconciliation_adjustment)
+                        }
+                      />
+                    ) : null}
                     {p.received_amount != null ? (
                       <>
                         <Mini k="رسوم أخرى" v={p.other_charges} />
@@ -697,6 +760,16 @@ export function BostaTab() {
           }}
         />
       ) : null}
+      {reporting ? (
+        <ReportDialog
+          payout={reporting}
+          onClose={() => setReporting(null)}
+          onDone={() => {
+            setReporting(null);
+            refresh();
+          }}
+        />
+      ) : null}
       {voiding ? (
         <VoidDialog
           receipt={voiding}
@@ -850,9 +923,16 @@ function ConfirmDialog({
       : `${Date.now()}-${Math.random()}`,
   );
   const [amount, setAmount] = useState(String(Math.round(target.expected * 100) / 100));
-  const [other, setOther] = useState("0");
-  const [otherNote, setOtherNote] = useState("");
-  const [date, setDate] = useState(cairoToday());
+  const rep = target.payout?.reported_amount != null ? target.payout : null;
+  const [other, setOther] = useState(
+    rep && n(rep.reported_charges_net) > 0 ? String(n(rep.reported_charges_net)) : "0",
+  );
+  const [otherNote, setOtherNote] = useState(
+    rep && n(rep.reported_pickup_fees) ? "رسوم بيك أب (من إيصال بوسطة)" : "",
+  );
+  const [date, setDate] = useState(
+    rep?.reported_date && rep.reported_date <= cairoToday() ? rep.reported_date : cairoToday(),
+  );
   const [account, setAccount] = useState("");
   const [ref, setRef] = useState(target.payout?.reference ?? "");
   const [notes, setNotes] = useState("");
@@ -939,6 +1019,22 @@ function ConfirmDialog({
           <DialogTitle>تأكيد استلام التحويل · {target.label}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3 text-sm">
+          {rep ? (
+            <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+              الأرقام متعبية من إيصال بوسطة ({SOURCE[rep.report_source] ?? rep.report_source}):
+              حوّلت {egp(n(rep.reported_amount))}
+              {n(rep.reported_pickup_fees) ? ` · بيك أب ${egp(n(rep.reported_pickup_fees))}` : ""}
+              {n(rep.reported_other_charges)
+                ? ` · رسوم أخرى ${egp(n(rep.reported_other_charges))}`
+                : ""}
+              {rep.reported_date ? ` · ${rep.reported_date}` : ""}. اتأكد إن المبلغ وصل البنك وعدّل
+              لو اللي وصل مختلف.
+            </div>
+          ) : (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+              مبلغ التحويل من بوسطة مش متاح — المبلغ تحت محسوب من الشحنات. اكتب اللي وصل فعلاً.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>المبلغ اللي وصل البنك فعلاً</Label>
@@ -997,8 +1093,9 @@ function ConfirmDialog({
                 k="رسوم أوردرات تانية (بدون تحصيل/مرتجع)"
                 v={`− ${egp(n(P.fees_other_orders))}`}
               />
-              <Row k="المتوقع يوصل" v={egp(n(P.expected_transfer))} strong />
-              <Row k="وصل فعلاً (حركة البنك)" v={amt == null ? "—" : egp(amt)} strong />
+              <Row k="المتوقع من الشحنات (قبل البيك أب)" v={egp(n(P.expected_transfer))} />
+              {rep ? <Row k="بوسطة بتقول حوّلت" v={egp(n(rep.reported_amount))} /> : null}
+              <Row k="إنت بتأكد إنه وصل (حركة البنك)" v={amt == null ? "—" : egp(amt)} strong />
               {oth ? <Row k="رسوم أخرى (مصروف شحن)" v={egp(oth)} /> : null}
               <Row k="الفرق" v={egp(diff)} tone={Math.abs(diff) >= 0.5 ? "bad" : "good"} />
               <div className="my-1 border-t" />
@@ -1062,7 +1159,7 @@ function ConfirmDialog({
             رجوع
           </Button>
           <Button disabled={busy || !P?.ok || preview.isFetching} onClick={confirm}>
-            {busy ? "بيسجل…" : "أكّد الاستلام"}
+            {busy ? "بيسجل…" : "تأكيد استلام التحويل"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1143,6 +1240,86 @@ function VoidDialog({
             }}
           >
             ألغِ التأكيد
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReportDialog({
+  payout,
+  onClose,
+  onDone,
+}: {
+  payout: any;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [f, setF] = useState({
+    amount: "",
+    date: payout.payout_date ?? cairoToday(),
+    collected: String(n(payout.gross_cod)),
+    bosta_fees: String(Math.round((n(payout.fees_cod) + n(payout.fees_other)) * 100) / 100),
+    pickup_fees: "0",
+    other_charges: "0",
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>أرقام إيصال بوسطة · {payout.reference}</DialogTitle>
+        </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          افتح بوسطة ← المحفظة ← التحويل ← «View Receipt» وانقل الأرقام. التحصيل والرسوم متعبيين من
+          الشحنات اللي عندنا — لو الإيصال مختلف عدّلهم.
+        </p>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="space-y-1">
+            <Label>Transfer Amount</Label>
+            <Input inputMode="decimal" value={f.amount} onChange={set("amount")} />
+          </div>
+          <div className="space-y-1">
+            <Label>التاريخ</Label>
+            <Input type="date" value={f.date} onChange={set("date")} />
+          </div>
+          <div className="space-y-1">
+            <Label>Collected Amount</Label>
+            <Input inputMode="decimal" value={f.collected} onChange={set("collected")} />
+          </div>
+          <div className="space-y-1">
+            <Label>Bosta Fees</Label>
+            <Input inputMode="decimal" value={f.bosta_fees} onChange={set("bosta_fees")} />
+          </div>
+          <div className="space-y-1">
+            <Label>Pickup Fees</Label>
+            <Input inputMode="decimal" value={f.pickup_fees} onChange={set("pickup_fees")} />
+          </div>
+          <div className="space-y-1">
+            <Label>رسوم أخرى</Label>
+            <Input inputMode="decimal" value={f.other_charges} onChange={set("other_charges")} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            رجوع
+          </Button>
+          <Button
+            disabled={busy || !f.amount}
+            onClick={async () => {
+              setBusy(true);
+              const { error } = await db.rpc("bosta_record_transfer_report", {
+                p: { reference: payout.reference, ...f },
+              });
+              setBusy(false);
+              if (error) return toast.error(error.message);
+              toast.success("اتسجلت أرقام بوسطة — راجع التحويل وأكّد");
+              onDone();
+            }}
+          >
+            حفظ
           </Button>
         </DialogFooter>
       </DialogContent>
