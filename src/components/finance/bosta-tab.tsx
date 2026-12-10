@@ -57,6 +57,7 @@ const TRANSFER_STATUS: Record<string, { t: string; tone: Tone }> = {
   received: { t: "اتأكد (رسوم تقديرية)", tone: "good" },
   matched: { t: "مطابق", tone: "good" },
   discrepancy: { t: "يوجد فرق", tone: "bad" },
+  closed_baseline: { t: "مقفول · رصيد افتتاحي", tone: "default" },
 };
 const EXPENSE_STATUS: Record<string, { t: string; tone: Tone }> = {
   awaiting: { t: "مستني التسوية", tone: "default" },
@@ -64,6 +65,7 @@ const EXPENSE_STATUS: Record<string, { t: string; tone: Tone }> = {
   settled: { t: "اتسوّى في تحويل", tone: "good" },
   reconciled: { t: "اتطابق", tone: "good" },
   investigate: { t: "محتاج مراجعة", tone: "bad" },
+  closed_baseline: { t: "مقفول · رصيد افتتاحي", tone: "default" },
 };
 const SETTLE: Record<string, string> = {
   awaiting: "بوسطة لسه ما خصمتهاش",
@@ -176,6 +178,12 @@ export function BostaTab() {
       ).data ?? [],
   });
   const [recordingPickup, setRecordingPickup] = useState(false);
+  const baseline = useQuery({
+    queryKey: ["cfo-cash", "bosta", "baseline"],
+    queryFn: async () =>
+      ((await db.from("bosta_settings").select("baseline_at").maybeSingle()).data?.baseline_at ??
+        null) as string | null,
+  });
   const receipts = useQuery({
     queryKey: ["cfo-cash", "bosta", "receipts"],
     queryFn: async () =>
@@ -377,6 +385,15 @@ export function BostaTab() {
           </Button>
         ) : null}
       </div>
+
+      {baseline.data ? (
+        <div className="rounded-lg border border-sky-300 bg-sky-50 p-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-100">
+          بداية جديدة لبوسطة من{" "}
+          {new Date(baseline.data).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}: كل
+          العمليات اللي قبلها اتقفلت كرصيد افتتاحي بموافقة المالك (مش متسجلة كتحصيل أو دفع)،
+          والشحنات اللي تتسلم بعدها بتمشي على القواعد الجديدة.
+        </div>
+      ) : null}
 
       {unmatched.length ? (
         <Section

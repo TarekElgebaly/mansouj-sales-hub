@@ -347,6 +347,9 @@ export async function linkExistingShipment(
   user: { id: string | null; name: string },
 ) {
   const trk = String(tracking).replace(/\D/g, "");
+  const base = await baselineState(db);
+  if (base.closed.has(trk))
+    return { ok: false, error: "الشحنة دي مقفولة ضمن الرصيد الافتتاحي لبوسطة ومش هتتربط" };
   if (!trk) return { ok: false, error: "اكتب رقم التتبع" };
   const { data: order } = await db
     .from("orders")
@@ -459,6 +462,38 @@ export async function resolveUnknown(db: any, shipmentId: string, tracking: stri
   return { ok: true, status: "created" };
 }
 
+// ------------------------------------------------------ opening baseline (owner 2026-12-10)
+/**
+ * Shipments and transfers closed under the owner-approved opening baseline
+ * (migration 20261210950000): the sync never re-opens, links, costs or reads them again.
+ * A shipment finished before the baseline but first seen after it is treated the same way.
+ */
+async function baselineState(db: any) {
+  const read = async (q: () => any) => {
+    try {
+      const r = await q();
+      return r?.error ? null : r?.data;
+    } catch {
+      return null;
+    }
+  };
+  const [st, lines, payouts] = await Promise.all([
+    read(() => db.from("bosta_settings").select("baseline_at").maybeSingle()),
+    read(() => db.from("bosta_baseline_closures").select("tracking_number")),
+    read(() => db.from("bosta_payout_closures").select("reference")),
+  ]);
+  const baselineAt: string | null = st?.baseline_at ?? null;
+  const closed = new Set<string>(
+    (Array.isArray(lines) ? lines : []).map((x: any) => String(x.tracking_number)),
+  );
+  const closedRefs = new Set<string>(
+    (Array.isArray(payouts) ? payouts : []).map((x: any) => String(x.reference)),
+  );
+  const finishedBefore = (terminalAt: string | null | undefined) =>
+    !!baselineAt && !!terminalAt && Date.parse(terminalAt) < Date.parse(baselineAt);
+  return { baselineAt, closed, closedRefs, finishedBefore };
+}
+
 // ---------------------------------------------------------------- cost sync
 async function settings(db: any) {
   const { data } = await db.from("bosta_settings").select("*").maybeSingle();
@@ -472,6 +507,9 @@ export async function syncShipmentCost(
   st?: any,
 ) {
   if (!shipment.tracking_number) return { ok: false, reason: "no tracking" };
+  const base = await baselineState(db);
+  if (base.closed.has(shipment.tracking_number))
+    return { ok: false, reason: "closed under the opening baseline" };
   const conf = st ?? (await settings(db));
   const r = await bosta(`/deliveries/business/${encodeURIComponent(shipment.tracking_number)}`);
   if (!r.ok) return { ok: false, reason: r.error };
@@ -705,6 +743,9 @@ export async function runBostaCollectionsSync(db: any) {
     );
   }
 
+  const base = await baselineState(db);
+  out.baseline_at = base.baselineAt;
+
   // 3) details. Finished before 2026-12-07: previous workflow, no call needed. Not picked up
   //    yet (Bosta "New"): wait until Bosta picks it up. Others: match + wallet (fees, cashout).
   await db
@@ -740,6 +781,8 @@ export async function runBostaCollectionsSync(db: any) {
   }
   const stats = { details: 0, linked: 0, unmatched: 0, ambiguous: 0, previous: 0, errors: 0 };
   for (const row of list) {
+    // closed under the opening baseline: never re-read, linked or costed again
+    if (base.closed.has(row.tracking_number)) continue;
     const r = await bosta(`/deliveries/business/${encodeURIComponent(row.tracking_number)}`);
     if (!r.ok) {
       stats.errors++;
@@ -759,9 +802,10 @@ export async function runBostaCollectionsSync(db: any) {
     const notPicked = patch.state == null || [10, 11, 20].includes(patch.state as number);
     const term = patch.terminal_at as string | null;
     const inWindow =
-      !term ||
-      (cairoDate(term) ?? "") >= COLLECTIONS_FROM ||
-      (cairoDate((patch.deposited_at as string | null) ?? null) ?? "") >= COLLECTIONS_FROM;
+      !base.finishedBefore(term) &&
+      (!term ||
+        (cairoDate(term) ?? "") >= COLLECTIONS_FROM ||
+        (cairoDate((patch.deposited_at as string | null) ?? null) ?? "") >= COLLECTIONS_FROM);
     if (row.match_status === "pending" && !(notPicked && !term)) {
       let m = matchDelivery(d, orders, taken);
       if (m.status === "ambiguous" && m.candidates?.length) {
@@ -839,6 +883,7 @@ export async function runBostaCollectionsSync(db: any) {
     .is("voided_at", null)
     .not("payout_ref", "is", null);
   for (const r of (confirmed ?? []) as any[]) known.add(r.payout_ref);
+  for (const ref of base.closedRefs) known.add(ref);
   const todoRefs = [...new Set(((refs ?? []) as any[]).map((r) => String(r.cashout_ref)))]
     .filter((r) => !known.has(r))
     .slice(0, 10);
@@ -902,6 +947,9 @@ export async function linkDeliveryToOrder(
   user: { id: string; name: string },
 ) {
   const trk = String(tracking).replace(/\D/g, "");
+  const baseL = await baselineState(db);
+  if (baseL.closed.has(trk))
+    return { ok: false, error: "الشحنة دي مقفولة ضمن الرصيد الافتتاحي لبوسطة ومش هتتربط" };
   const num = String(orderNumber).trim().startsWith("#")
     ? String(orderNumber).trim()
     : `#${String(orderNumber).trim()}`;
@@ -925,9 +973,10 @@ export async function linkDeliveryToOrder(
   const term = terminalAt(d);
   const w = walletInfo(d);
   const inWindow =
-    !term ||
-    (cairoDate(term) ?? "") >= COLLECTIONS_FROM ||
-    (cairoDate(w.deposited_at) ?? "") >= COLLECTIONS_FROM;
+    !baseL.finishedBefore(term) &&
+    (!term ||
+      (cairoDate(term) ?? "") >= COLLECTIONS_FROM ||
+      (cairoDate(w.deposited_at) ?? "") >= COLLECTIONS_FROM);
   const shipmentId = inWindow ? await attachCostSync(db, order.id, trk, user.name) : null;
   const { error } = await db.from("bosta_deliveries").upsert(
     {
