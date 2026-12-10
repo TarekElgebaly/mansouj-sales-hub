@@ -12,6 +12,7 @@ import {
   matchDelivery,
   matchLocation,
   normPhone,
+  parseTransferReceipt,
   pickBySkus,
   terminalAt,
   walletInfo,
@@ -819,6 +820,26 @@ export async function runBostaCollectionsSync(db: any) {
     if (rows.length) await db.from("bosta_payouts").upsert(rows, { onConflict: "reference" });
     out.payouts = rows.length;
   } else out.wallet_error = w.error;
+
+  // 5) capability check: transfer receipts by reference (figures only, nothing personal)
+  const { data: refs } = await db
+    .from("bosta_deliveries")
+    .select("cashout_ref")
+    .not("cashout_ref", "is", null)
+    .gte("deposited_at", "2026-12-08T00:00:00Z")
+    .limit(200);
+  const uniq = [...new Set(((refs ?? []) as any[]).map((r) => r.cashout_ref))].slice(0, 5);
+  const probe: any[] = [];
+  for (const ref of uniq) {
+    const r = await bosta(`/wallet/receipt/${encodeURIComponent(ref)}/2`);
+    probe.push({
+      ref,
+      status: r.status,
+      error: r.ok ? undefined : r.error,
+      receipt: r.ok ? parseTransferReceipt(r.json) : undefined,
+    });
+  }
+  out.receipt_probe = probe;
 
   await db.from("bosta_settings").update({ collections_sync: out }).eq("id", true);
   return { ok: true, ...out };
