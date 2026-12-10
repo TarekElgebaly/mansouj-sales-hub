@@ -49,7 +49,8 @@ const SRC: Record<string, string> = {
   cancelled_shipping_loss: "شحن أوردر ملغي",
   shipping_cost_adjustment: "تعديل تكلفة شحن",
   prepaid_order_shipping: "شحن أوردر كاشير",
-  bosta_fee_offset: "رسوم بوسطة اتسوّت في التحويل",
+  bosta_fee_offset: "تسوية رسوم شحن اتخصمت قبل كده (تحويل بوسطة)",
+  bosta_cod_already_collected: "تسوية تحصيل اتسجل بالأرشيف (تحويل بوسطة)",
 };
 const KINDS: Record<string, string> = {
   bank: "بنك",
@@ -135,19 +136,19 @@ export function CashTab() {
           }
         />
         <Stat
-          label="بوسطة: اتسلمت ولسه ما اتحصلتش"
-          value={P?.bosta?.delivered_awaiting_cod}
+          label="مستحقات بوسطة (اتسلمت ولسه ما اتحصلتش)"
+          value={P?.bosta?.current?.outstanding_cod_net}
           hint={
-            P?.bosta
-              ? `${P.bosta.delivered_awaiting_orders} أوردر · مستحق صافي ${egp(Number(P.bosta.bosta_owes_net))} · مش في الكاش`
+            P?.bosta?.current
+              ? `${P.bosta.current.outstanding_cod_orders} أوردر COD · مش في الكاش`
               : undefined
           }
         />
         <Stat
           label="بوسطة: COD في الطريق"
-          value={P?.bosta?.in_transit_cod}
+          value={P?.bosta?.current?.in_transit_cod}
           tone="muted"
-          hint={P?.bosta ? `${P.bosta.in_transit_orders} شحنة` : undefined}
+          hint={P?.bosta?.current ? `${P.bosta.current.in_transit_orders} شحنة` : undefined}
         />
         <Stat
           label="شركات شحن تانية (قديم)"

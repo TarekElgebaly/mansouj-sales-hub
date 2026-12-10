@@ -300,7 +300,11 @@ export const ACTION_KINDS: Record<string, Kind> = {
           description: "Bosta cashout reference (from bosta_collections payouts)",
         },
         order_numbers: { type: "array", items: { type: "string" } },
-        amount: { type: "number", description: "actual amount received" },
+        amount: { type: "number", description: "actual amount that reached the bank" },
+        other_charges: {
+          type: "number",
+          description: "other Bosta charges deducted in this transfer (e.g. pickup fees), if any",
+        },
         date: dateP,
         account: { type: "string" },
         transfer_ref: { type: "string" },
@@ -336,6 +340,7 @@ export const ACTION_KINDS: Record<string, Kind> = {
         p_amount: amount,
         p_date: date,
         p_account: acc!.id,
+        p_other_charges: num(p.other_charges ?? 0) || 0,
       });
       if (error) throw new Error(error.message);
       need(pv.ok, (pv.errors ?? []).join("; "));
@@ -350,27 +355,25 @@ export const ACTION_KINDS: Record<string, Kind> = {
           account_name: acc!.name,
           transfer_ref: p.transfer_ref ?? null,
           notes: p.notes ?? null,
-          expected_total: Number(pv.expected_total),
+          other_charges: num(p.other_charges ?? 0) || 0,
+          expected_total: Number(pv.expected_transfer),
+          expected_adjustment: Number(pv.reconciliation_adjustment),
         },
         dedupe: `bosta_receipt:${p.payout_ref ?? [...pv.trackings].sort().join(",")}`,
         preview: {
-          title: `استلام من بوسطة · ${money(amount)} ج · ${acc!.name}`,
+          title: `استلام تحويل بوسطة · ${money(amount)} ج · ${acc!.name}`,
           lines: [
             `التاريخ: ${date}`,
-            p.payout_ref ? `تحويل بوسطة: ${p.payout_ref}` : `${pv.items.length} أوردر`,
+            p.payout_ref ? `التحويل: ${p.payout_ref}` : `تحويل يدوي · ${pv.items.length} شحنة`,
             ...pv.items
               .slice(0, 12)
               .map(
                 (i: any) =>
-                  `${i.order_number}: تحصيل ${money(Number(i.cod))} − رسوم ${money(Number(i.fee))}${i.fee_final ? "" : " (تقديري)"} = ${money(Number(i.expected_net))}`,
+                  `${i.order_number} (${i.category}): تحصيل ${money(Number(i.cod))} − رسوم ${money(Number(i.fee))}${i.fee_final ? "" : " (تقديري)"} = ${money(Number(i.expected_net))}`,
               ),
-            `المتوقع: ${money(Number(pv.expected_total))} · الفعلي: ${money(amount)} · الفرق: ${money(diff)}`,
-            Number(pv.previous_portion)
-              ? `منه ${money(Number(pv.previous_portion))} لأوردرات اتسلمت قبل 9 ديسمبر (متسجلة في الكاش قبل كده)`
-              : "",
-            Number(pv.fees_deducted_earlier_returned)
-              ? `رسوم اتخصمت من الكاش قبل كده وهترجع لأنها اتخصمت في التحويل: ${money(Number(pv.fees_deducted_earlier_returned))}`
-              : "",
+            `المتوقع يوصل: ${money(Number(pv.expected_transfer))} · وصل البنك: ${money(amount)}${Number(pv.other_charges) ? ` · رسوم أخرى ${money(Number(pv.other_charges))}` : ""} · الفرق: ${money(diff)}`,
+            `تسوية: + رسوم اتخصمت قبل كده ${money(Number(pv.previously_deducted_shipping))} − تحصيل اتسجل قبل كده ${money(Number(pv.previously_collected_cod))} (مش إيراد)`,
+            `الأثر على الرصيد: ${money(Number(pv.balance_impact))}`,
           ].filter(Boolean),
           impact: [
             {

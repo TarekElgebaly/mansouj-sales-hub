@@ -368,7 +368,13 @@ export function matchDelivery(
   d: any,
   orders: MatchOrder[],
   taken: Set<string>,
-): { status: "linked" | "unmatched" | "ambiguous"; order?: MatchOrder; by?: string; note: string } {
+): {
+  status: "linked" | "unmatched" | "ambiguous";
+  order?: MatchOrder;
+  by?: string;
+  note: string;
+  candidates?: MatchOrder[];
+} {
   const ref = String(d?.businessReference ?? "")
     .replace("#", "")
     .trim();
@@ -394,9 +400,34 @@ export function matchDelivery(
     return {
       status: "ambiguous",
       note: `phone matches ${cands.length} orders: ${cands.map((c) => c.order_number).join(", ")}`,
+      candidates: cands,
     };
   return {
     status: "unmatched",
     note: "no order with this phone in the 21 days before the shipment",
   };
+}
+
+const skuKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Tie-break between orders of the same customer using the products Bosta was told it carries
+ * (packageDetails.description, e.g. "JER-GR120*2, DUVET-220"). An order qualifies only if every
+ * product on it (quantity > 0) appears in the description; exactly one qualifying order is a
+ * certain match, otherwise it stays for the owner.
+ */
+export function pickBySkus(
+  description: string | null | undefined,
+  candidates: MatchOrder[],
+  skusByOrder: Record<string, Array<{ sku: string | null; quantity: number | null }>>,
+): MatchOrder | null {
+  const desc = skuKey(String(description ?? "").replace(/\*\s*\d+/g, ""));
+  if (desc.length < 3) return null;
+  const ok = candidates.filter((c) => {
+    const skus = (skusByOrder[c.id] ?? [])
+      .filter((i) => i.sku && Number(i.quantity ?? 0) > 0)
+      .map((i) => skuKey(String(i.sku)));
+    return skus.length > 0 && skus.every((k) => k.length >= 3 && desc.includes(k));
+  });
+  return ok.length === 1 ? ok[0] : null;
 }
