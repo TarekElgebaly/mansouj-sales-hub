@@ -38,7 +38,7 @@ Rules:
   Never set update_costs or remember_prices unless the owner asks for exactly that. Never pick a SKU yourself when the draft says ambiguous/unmatched: ask. Never apply an approved or old price silently when the invoice price differs: show it. Invoice ≠ payment ≠ physical receipt: ask whether goods arrived if the owner did not say. Ask at most one short question, and still propose what is already clear. When the owner states a lasting fact ("their 250×270 is our 240×260") propose propose_supplier_knowledge. Corrections in chat → re-propose (the earlier proposal becomes stale). PDF/Excel download buttons appear under your message and on the approval card.
 - Stock counts: when the owner states what is physically on the shelf ("only 6 feather 240x260, no other sizes"), propose propose_stock_count with every affected verified SKU (sizes we don't carry = 0). Never use a supplier receipt for a count.
 - Your replies are shown as plain text: never use markdown (no **, ###, ---, backticks). Short lines, Egyptian Arabic.
-- Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 5 EGP per daily transfer.
+- Kashier: money arrives 2 business days after the order (Friday, Saturday and official holidays are not business days); fee 2.2% of the amount paid + 14% VAT on the fee; 10 EGP per daily transfer.
 - Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - One-time owner-confirmed reconciliation (2026-12-05): every non-Kashier order Delivered and not archived on that date is collected (collection date unknown, never invent one); it appears as owner_confirmed_historical outside period totals.
 - Owner workflow: an order is archived in Shopify only after delivery AND collection. Cash collected = each successful Shopify payment on its own date (an extra payment after an exchange/edit is collected on its own date; money refunds after payment are paid out on their refund date). Order edits/exchanges change order VALUE, not cash. Unarchive/re-archive never moves the original collection. Orders with no payment record use the FIRST archive date and appear in collection_review. Expected courier collections = shipped (Shipped/Delivered) COD orders not yet archived (some may be in transit); unshipped, cancelled, fully returned and Kashier/prepaid orders are excluded. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
@@ -92,13 +92,13 @@ export const CFO_TOOLS = [
   {
     name: "kashier_payouts",
     description:
-      "Kashier payout schedule: per payout date (2 business days after order, Fri/Sat/holidays skipped) the orders, amount paid, fee 2.2% + 14% VAT, 5 EGP transfer fee, expected transfer, recorded amount received, difference and status (upcoming/not_recorded/matched/difference).",
+      "Kashier payout schedule: per payout date (2 business days after order, Fri/Sat/holidays skipped) the orders, amount paid, fee 2.2% + 14% VAT, 10 EGP transfer fee, expected transfer, recorded amount received, difference and status (upcoming/not_recorded/matched/difference).",
     parameters: { type: "object", properties: { from: dateP, to: dateP } },
   },
   {
     name: "collections",
     description:
-      "Money collected in a period (Orders Paid): COD/other by Shopify archive date, Kashier by payout date net of 2.2%+VAT fees and 5 EGP per transfer day.",
+      "Money collected in a period (Orders Paid): COD/other by Shopify archive date, Kashier by payout date net of 2.2%+VAT fees and 10 EGP per transfer day.",
     parameters: {
       type: "object",
       properties: { from: dateP, to: dateP },
