@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchDelivery, terminalAt, walletInfo, type MatchOrder } from "@/lib/bosta";
+import { matchDelivery, pickBySkus, terminalAt, walletInfo, type MatchOrder } from "@/lib/bosta";
 
 const delivered = {
   trackingNumber: "1823017847",
@@ -122,5 +122,39 @@ describe("Bosta collections helpers", () => {
     expect(matchDelivery({ createdAt: delivered.createdAt }, orders, new Set()).status).toBe(
       "unmatched",
     );
+  });
+
+  it("same customer, several orders: the products decide (Nevine: #6415 not #6359)", () => {
+    const c: MatchOrder[] = [
+      { id: "a", order_number: "#6415", phone: null, second_phone: null, order_date: "2026-12-08" },
+      { id: "b", order_number: "#6359", phone: null, second_phone: null, order_date: "2026-11-27" },
+    ];
+    const items = {
+      a: [
+        { sku: "JER - GR120", quantity: 2 },
+        { sku: "Duvet-220", quantity: 1 },
+      ],
+      b: [
+        { sku: "JER - OF160", quantity: 2 },
+        { sku: "Duvet-240", quantity: 1 },
+      ],
+    };
+    expect(pickBySkus("JER-GR120*2, DUVET-220", c, items)?.order_number).toBe("#6415");
+    // dash-joined description (Wafaa #6366); zero-quantity lines are ignored
+    const w = [
+      { id: "w", order_number: "#6366", phone: null, second_phone: null, order_date: "2026-11-28" },
+    ];
+    expect(
+      pickBySkus("SAT400- OF180-TA5-JER - GR180", w, {
+        w: [
+          { sku: "SAT400- OF180", quantity: 1 },
+          { sku: "TA5", quantity: 1 },
+          { sku: "JER - GR180", quantity: 1 },
+          { sku: "TA28", quantity: 0 },
+        ],
+      })?.order_number,
+    ).toBe("#6366");
+    // vague description: stays for the owner
+    expect(pickBySkus("ta7", c, items)).toBeNull();
   });
 });

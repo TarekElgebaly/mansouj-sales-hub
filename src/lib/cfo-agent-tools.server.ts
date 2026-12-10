@@ -42,7 +42,7 @@ Rules:
 - Owner confirmation (2026-12-05): every Kashier payout due on or before 2026-12-05 is collected unless reported missing. Later payouts: 'bank_confirmed' only with a recorded deposit; otherwise 'expected_unconfirmed' (not yet verified). Kashier orders are never counted again via the archive rule.
 - One-time owner-confirmed reconciliation (2026-12-05): every non-Kashier order Delivered and not archived on that date is collected (collection date unknown, never invent one); it appears as owner_confirmed_historical outside period totals.
 - Owner workflow: an order is archived in Shopify only after delivery AND collection. Cash collected = each successful Shopify payment on its own date (an extra payment after an exchange/edit is collected on its own date; money refunds after payment are paid out on their refund date). Order edits/exchanges change order VALUE, not cash. Unarchive/re-archive never moves the original collection. Orders with no payment record use the FIRST archive date and appear in collection_review. Expected courier collections = shipped (Shipped/Delivered) COD orders not yet archived (some may be in transit); unshipped, cancelled, fully returned and Kashier/prepaid orders are excluded. Cash balances (money on hand) are verified only from accounts with an entered opening balance plus recorded transactions; collection of archived orders does not tell where the money is now.
-- Bosta (from 2026-12-09, Cairo): a delivered Bosta COD shipment is a receivable (COD − Bosta's actual total fees; 200 EGP estimate until Bosta settles). It is never cash until the owner confirms the receipt (Cash → Bosta, or propose_bosta_receipt approved in chat); Shopify archiving adds no cash for these orders. Prepaid/zero-COD/refused shipments have no COD receivable but their fees are netted in the payout; earlier deductions of those fees are offset once the payout is confirmed (each fee leaves cash once). Never treat 'delivered' or a Bosta payout as received money without the owner's confirmation; never write off differences. Use bosta_collections.
+- Bosta (final rules 2026-12-10, from 2026-12-09 Cairo): Shopify is the source of order value. Zero-COD Bosta orders (customer paid Mansouj directly) are collected by the Shopify archive as usual, net of their actual Bosta shipping; they are never Bosta receivables and need no receipt confirmation. COD orders are a Bosta receivable (COD − actual fees; 200 estimate until final) once delivered and are never cash until the owner confirms the transfer. A transfer confirmation records the ACTUAL bank amount; linked reconciliation entries add back shipping already deducted from cash for the transfer's orders and remove COD already counted by the archive rule — these are reconciliations, never revenue or profit. Other Bosta charges in a transfer (e.g. daily pickup fees) are a Shipping expense. Never treat 'delivered' as received money; never write off differences. Use bosta_collections.
 - Net sales = gross sales − money refunds − store credit (refund date; cancelled orders excluded). Cost of goods uses recorded historical cost per sale, never today's cost. Inventory value = replacement value (current cost); acquisition cost unknown without purchase records. Net profit is provisional when a month has no recorded expenses.
 - Investigate before concluding: compare periods, drill into products/orders, quantify impact in EGP, rank by severity, give concrete next steps.
 - Reply in the user's language: natural Egyptian Arabic (عامية مصرية) or English. Be concise; use short lists. Amounts in EGP with thousands separators.
@@ -99,7 +99,7 @@ export const CFO_TOOLS = [
   {
     name: "bosta_collections",
     description:
-      "Bosta collections (from 2026-12-09): how much Bosta owes (COD − actual Bosta fees, 200 estimate until final; NOT cash until the owner confirms receipt), delivered orders not yet collected, COD in transit, per-order lines (order, tracking, delivery date, COD, fees with breakdown, expected net, status estimated/pending/received/matched/discrepancy, receipt date/amount, difference, fees already deducted from cash earlier), Bosta payouts (cashout reference, date, orders, COD, fees, expected net, received, difference) and confirmed receipts. Filters: status, from/to (delivery date). Use it for: what Bosta owes, uncollected delivered orders, Bosta fees this month, payouts with discrepancies, received yesterday, unusually high fees. To record a receipt use propose_bosta_receipt.",
+      "Bosta (from 2026-12-09): current balances (outstanding COD receivable = COD − actual Bosta fees, 200 estimate until final, NOT cash; delivered COD orders awaiting collection; outstanding shipping fees of zero-COD/refused shipments Bosta will still deduct and how much of them is already deducted from cash; confirmed transfers; discrepancies) plus period stats (Bosta shipping expenses, average shipping per delivered order, refused/returned expenses, other Bosta charges like pickup fees, received). Lines per shipment: order, customer, Shopify order value, payment method, category cod/zero_cod/returned, tracking, delivery date, COD, fee with breakdown, expected net, shipping already deducted from cash, COD already counted by Shopify archive, collection/settlement/expense status, transfer reference. Transfers: reference, COD orders, gross COD, fees of COD orders, fees of other orders, expected transfer, previously deducted shipping, previously collected COD, reconciliation adjustment, received, other charges, balance impact, difference, status. Receipts: confirmations. To record a transfer use propose_bosta_receipt.",
     parameters: {
       type: "object",
       properties: {
@@ -107,6 +107,7 @@ export const CFO_TOOLS = [
           type: "string",
           enum: ["estimated", "pending", "received", "matched", "discrepancy", "open", "all"],
         },
+        category: { type: "string", enum: ["cod", "zero_cod", "returned"] },
         from: dateP,
         to: dateP,
       },
@@ -473,16 +474,20 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       return cap(data ?? [], 60);
     }
     case "bosta_collections": {
-      const summary = await rpc(c, "bosta_collections_summary", {});
+      const summary = await rpc(c, "bosta_collections_summary", {
+        p_from: a.from ?? null,
+        p_to: a.to ?? null,
+      });
       let q = c
         .from("bosta_collection_lines")
         .select(
-          "order_number,customer_full_name,tracking_number,kind,scope,terminal_date,cod_due,fee,fee_final,fee_breakdown,expected_net,wallet_net,collection_status,cashout_ref,cashout_date,received_date,received_amount,receipt_difference,deducted_in_cash_earlier,cod_differs_from_order,match_note",
+          "order_number,customer_full_name,total_selling_price,payment_gateway,category,tracking_number,kind,scope,terminal_date,cod_due,fee,fee_final,fee_breakdown,expected_net,deducted_in_cash_earlier,collected_in_cash_earlier,collection_status,settlement_status,expense_status,cashout_ref,received_date,received_amount,receipt_difference,first_archived_at,match_note",
         )
-        .in("scope", ["workflow", "unmatched", "in_transit"])
+        .in("scope", ["workflow", "collected_earlier", "unmatched", "in_transit"])
         .order("terminal_date", { ascending: false });
       if (a.status === "open") q = q.in("collection_status", ["estimated", "pending"]);
       else if (a.status && a.status !== "all") q = q.eq("collection_status", a.status);
+      if (a.category) q = q.eq("category", a.category);
       if (a.from) q = q.gte("terminal_date", a.from);
       if (a.to) q = q.lte("terminal_date", a.to);
       const { data: lines, error } = await q.limit(200);
@@ -490,19 +495,19 @@ export async function runCfoTool(c: any, name: string, a: any): Promise<unknown>
       const { data: payouts } = await c
         .from("bosta_payout_summary")
         .select("*")
-        .order("payout_date", { ascending: false })
+        .order("payout_date", { ascending: false, nullsFirst: true })
         .limit(30);
       const { data: receipts } = await c
         .from("bosta_receipt_summary")
         .select(
-          "id,received_date,received_amount,previous_portion,cash_amount,expected_now,difference,fees_final,payout_ref,transfer_ref,orders,account_name,confirmed_by_name,confirmed_at,voided_at,void_reason",
+          "id,received_date,received_amount,other_charges,other_charges_note,previously_deducted,previously_collected,expected_now,difference,fees_final,payout_ref,transfer_ref,orders,account_name,confirmed_by_name,confirmed_at,voided_at,void_reason",
         )
         .order("received_date", { ascending: false })
         .limit(30);
       return {
         summary,
         lines: cap(lines ?? [], 200),
-        payouts: payouts ?? [],
+        transfers: payouts ?? [],
         receipts: receipts ?? [],
       };
     }
