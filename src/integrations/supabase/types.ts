@@ -605,6 +605,9 @@ export type Database = {
           other_charges: number
           other_charges_note: string | null
           payout_ref: string | null
+          pickup_expense_created: boolean
+          pickup_expense_id: string | null
+          pickup_fees: number
           previous_portion: number
           previously_collected: number
           previously_deducted: number
@@ -634,6 +637,9 @@ export type Database = {
           other_charges?: number
           other_charges_note?: string | null
           payout_ref?: string | null
+          pickup_expense_created?: boolean
+          pickup_expense_id?: string | null
+          pickup_fees?: number
           previous_portion?: number
           previously_collected?: number
           previously_deducted?: number
@@ -662,6 +668,9 @@ export type Database = {
           other_charges?: number
           other_charges_note?: string | null
           payout_ref?: string | null
+          pickup_expense_created?: boolean
+          pickup_expense_id?: string | null
+          pickup_fees?: number
           previous_portion?: number
           previously_collected?: number
           previously_deducted?: number
@@ -1425,6 +1434,7 @@ export type Database = {
       expenses: {
         Row: {
           amount: number
+          bosta_payout_ref: string | null
           category: string
           cfo_action_id: string | null
           created_at: string
@@ -1432,11 +1442,13 @@ export type Database = {
           expense_date: string
           id: string
           paid_from_account_id: string | null
+          subcategory: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           amount?: number
+          bosta_payout_ref?: string | null
           category: string
           cfo_action_id?: string | null
           created_at?: string
@@ -1444,10 +1456,12 @@ export type Database = {
           expense_date?: string
           id?: string
           paid_from_account_id?: string | null
+          subcategory?: string | null
           updated_at?: string
         }
         Update: {
           amount?: number
+          bosta_payout_ref?: string | null
           category?: string
           cfo_action_id?: string | null
           created_at?: string
@@ -1455,6 +1469,7 @@ export type Database = {
           expense_date?: string
           id?: string
           paid_from_account_id?: string | null
+          subcategory?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -5972,6 +5987,7 @@ export type Database = {
         Args: { p: Json; p_source?: string }
         Returns: Json
       }
+      bosta_record_pickup_fee: { Args: { p: Json }; Returns: Json }
       bosta_record_transfer_report: { Args: { p: Json }; Returns: Json }
       bosta_void_receipt: {
         Args: { p_id: string; p_reason: string }
