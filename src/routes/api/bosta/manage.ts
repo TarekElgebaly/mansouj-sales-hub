@@ -84,7 +84,23 @@ export const Route = createFileRoute("/api/bosta/manage")({
         if (b.action === "collections_sync") {
           if (!auth.roles.includes("admin"))
             return Response.json({ error: "admin only" }, { status: 403 });
-          return Response.json(await runBostaCollectionsSync(db));
+          const { runWithJobLease } = await import("@/lib/job-lease.server");
+          const run = await runWithJobLease(db, "bosta_collections", 300, () =>
+            runBostaCollectionsSync(db),
+          );
+          if (!run.ran)
+            return Response.json(
+              {
+                ok: false,
+                skipped: run.reason,
+                error:
+                  run.reason === "already_running"
+                    ? "Bosta sync is already running"
+                    : "Database temporarily unavailable",
+              },
+              { status: run.reason === "already_running" ? 409 : 503 },
+            );
+          return Response.json(run.result);
         }
         if (b.action === "refresh_locations") {
           if (!auth.roles.includes("admin"))
