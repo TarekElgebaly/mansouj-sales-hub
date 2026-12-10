@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { matchDelivery, terminalAt, walletInfo, type MatchOrder } from "@/lib/bosta";
+
+const delivered = {
+  trackingNumber: "1823017847",
+  state: { code: 45, deliveryTime: "2026-12-09T11:34:41.341Z" },
+  createdAt: "Mon Dec 07 2026 18:37:00 GMT+0000 (Coordinated Universal Time)",
+  cod: 5695,
+  wallet: {
+    cashCycle: {
+      cod: 5695,
+      bosta_fees: "237.01",
+      deposited_amt: "5457.99",
+      deposited_at: "2026-12-09T18:40:49.000Z",
+      shipping_fees: "97",
+      collection_fees: "36.95",
+      vat: "29.11",
+      insurance_fees: "10",
+      expedite_fees: "56.95",
+      opening_package_fees: "7",
+      cod_fees: "0",
+    },
+    cashout: {
+      transaction_id: "ABC123",
+      transaction_date: "2026-12-10T00:00:00.000Z",
+      amount: "14360.50",
+    },
+  },
+  receiver: { phone: "+201001234567" },
+};
+
+describe("Bosta collections helpers", () => {
+  it("reads COD, actual fees, Bosta net and the cashout", () => {
+    const w = walletInfo(delivered);
+    expect(w.cod).toBe(5695);
+    expect(w.fees).toBe(237.01);
+    expect(w.wallet_net).toBe(5457.99);
+    expect(w.cashout_ref).toBe("ABC123");
+    expect(w.cashout_date).toBe("2026-12-10");
+    expect(w.cashout_amount).toBe(14360.5);
+    expect(w.fee_breakdown).toMatchObject({ shipping_fees: 97, vat: 29.11, insurance_fees: 10 });
+    expect(w.fee_breakdown).not.toHaveProperty("cod_fees");
+  });
+
+  it("fees stay null (estimated) until Bosta settles; no cashout yet", () => {
+    const w = walletInfo({ cod: 7000, wallet: { cashout: { next_cashout_date: null } } });
+    expect(w.fees).toBeNull();
+    expect(w.cashout_ref).toBeNull();
+    expect(w.cod).toBe(7000);
+  });
+
+  it("refused shipment: no COD, fee and negative net", () => {
+    const w = walletInfo({
+      state: { code: 46, lastExceptionCode: 8 },
+      wallet: { cashCycle: { cod: 0, bosta_fees: 164.16, deposited_amt: -164.16 } },
+    });
+    expect(w.cod).toBe(0);
+    expect(w.fees).toBe(164.16);
+    expect(w.wallet_net).toBe(-164.16);
+  });
+
+  it("terminal time only for finished deliveries", () => {
+    expect(terminalAt(delivered)).toBe("2026-12-09T11:34:41.341Z");
+    expect(terminalAt({ state: { code: 24 }, updatedAt: "2026-12-09T10:00:00Z" })).toBeNull();
+    expect(
+      terminalAt({
+        state: { code: 46, returnedToBusiness: "2026-12-10T08:00:00Z" },
+        updatedAt: "2026-12-11T00:00:00Z",
+      }),
+    ).toBe("2026-12-10T08:00:00.000Z");
+  });
+
+  const orders: MatchOrder[] = [
+    {
+      id: "o1",
+      order_number: "#6420",
+      phone: "01001234567",
+      second_phone: null,
+      order_date: "2026-12-06",
+    },
+    {
+      id: "o2",
+      order_number: "#6100",
+      phone: "01001234567",
+      second_phone: null,
+      order_date: "2026-10-01",
+    },
+    {
+      id: "o3",
+      order_number: "#6421",
+      phone: "01119998888",
+      second_phone: null,
+      order_date: "2026-12-06",
+    },
+  ];
+
+  it("links by phone only when exactly one order in the window", () => {
+    const m = matchDelivery(delivered, orders, new Set());
+    expect(m.status).toBe("linked");
+    expect(m.order?.order_number).toBe("#6420");
+  });
+
+  it("never guesses: two candidate orders → ambiguous", () => {
+    const two = [
+      ...orders,
+      { ...orders[0], id: "o4", order_number: "#6422", order_date: "2026-12-07" },
+    ];
+    expect(matchDelivery(delivered, two, new Set()).status).toBe("ambiguous");
+  });
+
+  it("an order already tied to another shipment is not reused", () => {
+    expect(matchDelivery(delivered, orders, new Set(["o1"])).status).toBe("unmatched");
+  });
+
+  it("business reference wins", () => {
+    const m = matchDelivery({ ...delivered, businessReference: "6421" }, orders, new Set());
+    expect(m.order?.id).toBe("o3");
+    expect(m.by).toBe("reference");
+  });
+
+  it("no phone → unmatched", () => {
+    expect(matchDelivery({ createdAt: delivered.createdAt }, orders, new Set()).status).toBe(
+      "unmatched",
+    );
+  });
+});

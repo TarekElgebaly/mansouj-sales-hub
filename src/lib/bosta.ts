@@ -277,3 +277,126 @@ export function detailState(detail: any): { state: number | null; exceptionCode:
     exceptionCode: exc != null && Number.isFinite(Number(exc)) ? Number(exc) : null,
   };
 }
+
+// ---------------------------------------------------------------- collections
+/** States after which nothing more moves: delivered, or ended without delivery. */
+export const TERMINAL_STATES = new Set([45, 46, 48, 49, 100, 101]);
+
+const toNum = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(String(v).trim());
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+};
+const isoOf = (v: unknown): string | null => {
+  if (v == null || v === "") return null;
+  const t = typeof v === "number" ? v : Date.parse(String(v).replace(/\s*\(.*\)\s*$/, ""));
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+};
+
+/** When a delivery finished (delivered / returned / cancelled), or null while it moves. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function terminalAt(d: any): string | null {
+  const { state } = detailState(d);
+  if (state == null || !TERMINAL_STATES.has(state)) return null;
+  if (state === 45) return isoOf(d?.state?.deliveryTime) ?? isoOf(d?.updatedAt);
+  if (state === 46) return isoOf(d?.state?.returnedToBusiness) ?? isoOf(d?.updatedAt);
+  return isoOf(d?.updatedAt);
+}
+
+const FEE_PARTS = [
+  "shipping_fees",
+  "collection_fees",
+  "cod_fees",
+  "vat",
+  "insurance_fees",
+  "expedite_fees",
+  "opening_package_fees",
+  "testing_package_fees",
+  "fulfillment_fees",
+  "flex_ship_fees",
+  "pos_fees",
+  "zero_discount_fees",
+  "promotion_discount_amount",
+  "rto_discount",
+  "bundle_discount",
+];
+
+/**
+ * What Bosta's wallet says about one delivery: COD actually collected, actual total fees
+ * (bosta_fees — null until Bosta settles it), Bosta's own net, and the cashout it was paid in.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function walletInfo(d: any) {
+  const cc = d?.wallet?.cashCycle ?? null;
+  const co = d?.wallet?.cashout ?? null;
+  const fees = toNum(cc?.bosta_fees);
+  const breakdown: Record<string, number> = {};
+  for (const k of FEE_PARTS) {
+    const v = toNum(cc?.[k]);
+    if (v != null && v !== 0) breakdown[k] = v;
+  }
+  const ref =
+    co?.transaction_id != null && co.transaction_id !== "" ? String(co.transaction_id) : null;
+  const coDate = isoOf(co?.transaction_date);
+  return {
+    cod: toNum(cc?.cod) ?? toNum(d?.cod) ?? 0,
+    fees: fees != null && fees > 0 ? fees : null,
+    fee_breakdown: Object.keys(breakdown).length ? breakdown : null,
+    wallet_net: cc ? toNum(cc.deposited_amt) : null,
+    deposited_at: isoOf(cc?.deposited_at),
+    cashout_ref: ref,
+    cashout_date: ref && coDate ? coDate.slice(0, 10) : null,
+    cashout_amount: ref ? toNum(co?.amount) : null,
+  };
+}
+
+export type MatchOrder = {
+  id: string;
+  order_number: string;
+  phone: string | null;
+  second_phone: string | null;
+  order_date: string;
+};
+
+/**
+ * Which order a Bosta delivery belongs to. Only certain answers: the business reference
+ * (order number) or exactly one order of that customer's phone created in the 21 days
+ * before the shipment (orders already tied to another shipment excluded). Never guesses.
+ */
+export function matchDelivery(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  d: any,
+  orders: MatchOrder[],
+  taken: Set<string>,
+): { status: "linked" | "unmatched" | "ambiguous"; order?: MatchOrder; by?: string; note: string } {
+  const ref = String(d?.businessReference ?? "")
+    .replace("#", "")
+    .trim();
+  if (ref) {
+    const o = orders.find((x) => x.order_number.replace("#", "") === ref);
+    if (o) return { status: "linked", order: o, by: "reference", note: "business reference" };
+  }
+  const phones = [normPhone(d?.receiver?.phone), normPhone(d?.receiver?.secondPhone)].filter(
+    (p) => p.length >= 10,
+  );
+  if (!phones.length) return { status: "unmatched", note: "no phone in Bosta" };
+  const created = Date.parse(isoOf(d?.createdAt) ?? "");
+  const from = Number.isFinite(created) ? created - 21 * 864e5 : -Infinity;
+  const to = Number.isFinite(created) ? created + 864e5 : Infinity;
+  const cands = orders.filter((o) => {
+    const t = Date.parse(o.order_date);
+    if (!(t >= from && t <= to)) return false;
+    if (taken.has(o.id)) return false;
+    return [normPhone(o.phone), normPhone(o.second_phone)].some((p) => p && phones.includes(p));
+  });
+  if (cands.length === 1) return { status: "linked", order: cands[0], by: "phone", note: "phone" };
+  if (cands.length > 1)
+    return {
+      status: "ambiguous",
+      note: `phone matches ${cands.length} orders: ${cands.map((c) => c.order_number).join(", ")}`,
+    };
+  return {
+    status: "unmatched",
+    note: "no order with this phone in the 21 days before the shipment",
+  };
+}

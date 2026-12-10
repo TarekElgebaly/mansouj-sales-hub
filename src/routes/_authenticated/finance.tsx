@@ -15,6 +15,7 @@ import { ProfitLossTab } from "@/components/finance/profit-loss-tab";
 import { AuditTab } from "@/components/finance/audit-tab";
 import { SuppliersTab } from "@/components/finance/suppliers-tab";
 import { CashTab, KashierTab, ReconcileTab } from "@/components/finance/cash-tab";
+import { BostaTab } from "@/components/finance/bosta-tab";
 import { AskCfoTab } from "@/components/finance/ask-cfo-tab";
 import { OverviewTab } from "@/components/finance/overview-tab";
 import { OrdersPaidTab } from "@/components/finance/orders-paid-tab";
@@ -113,6 +114,7 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
                 <TabsTrigger value="paid">المحصّل</TabsTrigger>
                 <TabsTrigger value="cash">الكاش</TabsTrigger>
                 <TabsTrigger value="kashier">كاشير</TabsTrigger>
+                <TabsTrigger value="bosta">بوسطة</TabsTrigger>
                 <TabsTrigger value="reconcile">المطابقة</TabsTrigger>
               </TabsList>
               <TabsContent value="paid" className="mt-6">
@@ -123,6 +125,9 @@ export function FinancePage({ title = "AI CFO" }: { title?: string }) {
               </TabsContent>
               <TabsContent value="kashier" className="mt-6">
                 <KashierTab />
+              </TabsContent>
+              <TabsContent value="bosta" className="mt-6">
+                <BostaTab />
               </TabsContent>
               <TabsContent value="reconcile" className="mt-6">
                 <ReconcileTab />

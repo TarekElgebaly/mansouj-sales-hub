@@ -4,6 +4,7 @@ import {
   runPaymentsBackfill,
   runPayrollSnapshot,
   runBostaSyncStep,
+  runBostaCollectionsStep,
   runScheduledIncrementalSync,
 } from "./run-incremental-sync";
 
@@ -53,6 +54,17 @@ export const shopifyOrderSync = createWorkflow({
 - Weekly: refreshes Bosta's district list and records which fee fields Bosta's delivery details contain (field names and fee numbers only, no customer data).
 - Reads the state of open shipments when no webhook arrived for 6 hours (stored as events; never changes order status, collections or cash income).
 - Retries the actual shipping cost of delivered / refused shipments still pending; the 200 default stays until a verified cost exists.
+Never fails the order sync.`,
+    },
+  });
+  await ctx.step("bosta-collections", () => runBostaCollectionsStep(), {
+    timeout: 240000,
+    meta: {
+      title: "Bosta collections sync",
+      description: `Reads Bosta deliveries (including ones created in Bosta's dashboard), their actual fees, Bosta's net and the payout (cashout) they were paid in, and Bosta's cashout list.
+- Links a delivery to an order only when certain (order number, or exactly one order with the customer's phone in the 21 days before); otherwise it is listed as unmatched for the team.
+- Deliveries finished before 2026-12-09 are left to the previous workflow.
+- Never changes order status, archive, collections or cash: Bosta money enters cash only when the owner confirms the receipt in AI CFO → Cash → Bosta.
 Never fails the order sync.`,
     },
   });
