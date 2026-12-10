@@ -29,10 +29,7 @@ const n = (v: any) => Number(v ?? 0);
 const trackingUrl = (t: string) =>
   `https://bosta.co/tracking-shipments?shipment-number=${encodeURIComponent(t)}`;
 
-const BOSTA_STATUS: Record<
-  string,
-  { t: string; tone: "default" | "warn" | "bad" | "good" }
-> = {
+const BOSTA_STATUS: Record<string, { t: string; tone: "default" | "warn" | "bad" | "good" }> = {
   estimated: { t: "تقديري", tone: "warn" },
   pending: { t: "في انتظار التحصيل", tone: "default" },
   received: { t: "تم التحصيل", tone: "good" },
@@ -104,7 +101,7 @@ export function BostaTab() {
         await db
           .from("bosta_collection_lines")
           .select("*")
-          .or("scope.neq.previous,cashout_ref.not.is.null")
+          .or("scope.in.(workflow,unmatched,in_transit),cashout_ref.not.is.null")
           .order("terminal_at", { ascending: false, nullsFirst: true })
           .limit(500)
       ).data ?? [],

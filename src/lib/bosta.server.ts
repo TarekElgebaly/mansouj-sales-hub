@@ -703,7 +703,13 @@ export async function runBostaCollectionsSync(db: any) {
     );
   }
 
-  // 3) details: match new deliveries, fetch wallet (fees, net, cashout) for finished ones
+  // 3) details. Finished before 2026-12-07: previous workflow, no call needed. Not picked up
+  //    yet (Bosta "New"): wait until Bosta picks it up. Others: match + wallet (fees, cashout).
+  await db
+    .from("bosta_deliveries")
+    .update({ match_status: "not_needed", match_note: "finished before " + COLLECTIONS_FROM })
+    .eq("match_status", "pending")
+    .lt("terminal_at", "2026-12-07");
   const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
   const { data: todo } = await db
     .from("bosta_deliveries")
@@ -711,7 +717,7 @@ export async function runBostaCollectionsSync(db: any) {
       "tracking_number,order_id,shipment_id,match_status,state,terminal_at,cashout_ref,detail_checked_at,created_in_bosta_at",
     )
     .or(
-      `match_status.eq.pending,and(cashout_ref.is.null,terminal_at.gte.2026-12-07,or(detail_checked_at.is.null,detail_checked_at.lt."${twoHoursAgo}")),and(order_id.not.is.null,fees.is.null,terminal_at.gte.2026-12-07,or(detail_checked_at.is.null,detail_checked_at.lt."${twoHoursAgo}"))`,
+      `and(match_status.eq.pending,state.not.in.(10,11,20)),and(cashout_ref.is.null,terminal_at.gte.2026-12-07,or(detail_checked_at.is.null,detail_checked_at.lt."${twoHoursAgo}")),and(order_id.not.is.null,fees.is.null,terminal_at.gte.2026-12-07,or(detail_checked_at.is.null,detail_checked_at.lt."${twoHoursAgo}"))`,
     )
     .order("match_status", { ascending: false })
     .limit(25);
@@ -748,7 +754,8 @@ export async function runBostaCollectionsSync(db: any) {
       ...walletInfo(d),
       detail_checked_at: new Date().toISOString(),
     };
-    if (row.match_status === "pending") {
+    const notPicked = patch.state == null || [10, 11, 20].includes(patch.state as number);
+    if (row.match_status === "pending" && !(notPicked && !patch.terminal_at)) {
       const term = patch.terminal_at as string | null;
       if (term && (cairoDate(term) ?? "") < COLLECTIONS_FROM) {
         // finished before the workflow: previous workflow, never linked or costed here
