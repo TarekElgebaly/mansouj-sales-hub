@@ -409,28 +409,61 @@ export type Database = {
       bosta_payouts: {
         Row: {
           amount: number | null
+          bosta_fees: number | null
+          collected: number | null
+          consistent: boolean | null
           description: string | null
+          fetched_at: string | null
           method: string | null
+          note: string | null
+          other_charges: number | null
+          other_credits: number | null
+          parts: Json | null
           payout_date: string | null
+          pickup_fees: number | null
+          recorded_by: string | null
           reference: string
           seen_at: string
+          source: string | null
         }
         ComputedFields: never
         Insert: {
           amount?: number | null
+          bosta_fees?: number | null
+          collected?: number | null
+          consistent?: boolean | null
           description?: string | null
+          fetched_at?: string | null
           method?: string | null
+          note?: string | null
+          other_charges?: number | null
+          other_credits?: number | null
+          parts?: Json | null
           payout_date?: string | null
+          pickup_fees?: number | null
+          recorded_by?: string | null
           reference: string
           seen_at?: string
+          source?: string | null
         }
         Update: {
           amount?: number | null
+          bosta_fees?: number | null
+          collected?: number | null
+          consistent?: boolean | null
           description?: string | null
+          fetched_at?: string | null
           method?: string | null
+          note?: string | null
+          other_charges?: number | null
+          other_credits?: number | null
+          parts?: Json | null
           payout_date?: string | null
+          pickup_fees?: number | null
+          recorded_by?: string | null
           reference?: string
           seen_at?: string
+          source?: string | null
         }
         Relationships: []
       }
@@ -557,6 +590,7 @@ export type Database = {
       bosta_receipts: {
         Row: {
           account_id: string
+          bosta_reported_amount: number | null
           cash_amount: number
           cash_txn_id: string | null
           cfo_action_id: string | null
@@ -585,6 +619,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           account_id: string
+          bosta_reported_amount?: number | null
           cash_amount: number
           cash_txn_id?: string | null
           cfo_action_id?: string | null
@@ -612,6 +647,7 @@ export type Database = {
         }
         Update: {
           account_id?: string
+          bosta_reported_amount?: number | null
           cash_amount?: number
           cash_txn_id?: string | null
           cfo_action_id?: string | null
@@ -5095,6 +5131,7 @@ export type Database = {
           confirmed_by_name: string | null
           description: string | null
           difference: number | null
+          expected_after_charges: number | null
           expected_transfer: number | null
           fees_cod: number | null
           fees_final: boolean | null
@@ -5106,11 +5143,25 @@ export type Database = {
           payout_date: string | null
           previously_collected: number | null
           previously_deducted: number | null
+          ready_to_confirm: boolean | null
           receipt_id: string | null
           received_amount: number | null
           received_date: string | null
           reconciliation_adjustment: number | null
           reference: string | null
+          report_consistent: boolean | null
+          report_fetched_at: string | null
+          report_shipments_complete: boolean | null
+          report_source: string | null
+          reported_amount: number | null
+          reported_charges_net: number | null
+          reported_collected: number | null
+          reported_date: string | null
+          reported_fees: number | null
+          reported_gap: number | null
+          reported_other_charges: number | null
+          reported_other_credits: number | null
+          reported_pickup_fees: number | null
           status: string | null
           unmatched_lines: number | null
           window_lines: number | null
@@ -5921,6 +5972,7 @@ export type Database = {
         Args: { p: Json; p_source?: string }
         Returns: Json
       }
+      bosta_record_transfer_report: { Args: { p: Json }; Returns: Json }
       bosta_void_receipt: {
         Args: { p_id: string; p_reason: string }
         Returns: Json
