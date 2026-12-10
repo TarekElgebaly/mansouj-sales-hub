@@ -109,7 +109,7 @@ export function OrdersPaidTab() {
           value={S?.shipping_deducted}
           hint="المسجلة على كل أوردر كاش"
         />
-        <Stat label="رسوم كاشير" value={S?.kashier_fees} hint="2.2٪ + ضريبة + 5 ج/تحويل" />
+        <Stat label="رسوم كاشير" value={S?.kashier_fees} hint="2.2٪ + ضريبة + 10 ج/تحويل" />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Stat
@@ -221,7 +221,7 @@ export function OrdersPaidTab() {
           متسجلة بيتحسب في أول يوم اتأرشف فيه.
         </p>
         <p>
-          • كاشير: يوم التحويل (بعد يومين شغل من الأوردر)، بعد خصم 2.2٪ + 14٪ ضريبة و5 ج لكل تحويل.
+          • كاشير: يوم التحويل (بعد يومين شغل من الأوردر)، بعد خصم 2.2٪ + 14٪ ضريبة و10 ج لكل تحويل.
           لحد 5 ديسمبر 2026 بتأكيدك، وبعدها بالإيداع المتسجل.
         </p>
         {S?.historical_owner_confirmed_undated?.orders ? (
