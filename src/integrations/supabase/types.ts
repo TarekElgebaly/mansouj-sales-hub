@@ -70,6 +70,37 @@ export type Database = {
         }
         Relationships: []
       }
+      bosta_collection_audit: {
+        Row: {
+          action: string
+          actor: string | null
+          actor_name: string | null
+          at: string
+          details: Json | null
+          id: number
+          receipt_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          details?: Json | null
+          id?: number
+          receipt_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actor_name?: string | null
+          at?: string
+          details?: Json | null
+          id?: number
+          receipt_id?: string | null
+        }
+        Relationships: []
+      }
       bosta_cost_updates: {
         Row: {
           actual_cost: number | null
@@ -123,6 +154,135 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "bosta_cost_updates_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bosta_deliveries: {
+        Row: {
+          bosta_delivery_id: string | null
+          cashout_amount: number | null
+          cashout_date: string | null
+          cashout_ref: string | null
+          cod: number | null
+          created_at: string
+          created_in_bosta_at: string | null
+          deposited_at: string | null
+          detail_checked_at: string | null
+          exception_code: number | null
+          fee_breakdown: Json | null
+          fees: number | null
+          list_seen_at: string | null
+          match_note: string | null
+          match_status: string
+          order_id: string | null
+          shipment_id: string | null
+          state: number | null
+          terminal_at: string | null
+          tracking_number: string
+          type_code: number | null
+          updated_at: string
+          wallet_net: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          bosta_delivery_id?: string | null
+          cashout_amount?: number | null
+          cashout_date?: string | null
+          cashout_ref?: string | null
+          cod?: number | null
+          created_at?: string
+          created_in_bosta_at?: string | null
+          deposited_at?: string | null
+          detail_checked_at?: string | null
+          exception_code?: number | null
+          fee_breakdown?: Json | null
+          fees?: number | null
+          list_seen_at?: string | null
+          match_note?: string | null
+          match_status?: string
+          order_id?: string | null
+          shipment_id?: string | null
+          state?: number | null
+          terminal_at?: string | null
+          tracking_number: string
+          type_code?: number | null
+          updated_at?: string
+          wallet_net?: number | null
+        }
+        Update: {
+          bosta_delivery_id?: string | null
+          cashout_amount?: number | null
+          cashout_date?: string | null
+          cashout_ref?: string | null
+          cod?: number | null
+          created_at?: string
+          created_in_bosta_at?: string | null
+          deposited_at?: string | null
+          detail_checked_at?: string | null
+          exception_code?: number | null
+          fee_breakdown?: Json | null
+          fees?: number | null
+          list_seen_at?: string | null
+          match_note?: string | null
+          match_status?: string
+          order_id?: string | null
+          shipment_id?: string | null
+          state?: number | null
+          terminal_at?: string | null
+          tracking_number?: string
+          type_code?: number | null
+          updated_at?: string
+          wallet_net?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_shipment_id_fkey"
             columns: ["shipment_id"]
             isOneToOne: false
             referencedRelation: "bosta_shipments"
@@ -246,8 +406,245 @@ export type Database = {
         }
         Relationships: []
       }
+      bosta_payouts: {
+        Row: {
+          amount: number | null
+          description: string | null
+          method: string | null
+          payout_date: string | null
+          reference: string
+          seen_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          description?: string | null
+          method?: string | null
+          payout_date?: string | null
+          reference: string
+          seen_at?: string
+        }
+        Update: {
+          amount?: number | null
+          description?: string | null
+          method?: string | null
+          payout_date?: string | null
+          reference?: string
+          seen_at?: string
+        }
+        Relationships: []
+      }
+      bosta_receipt_items: {
+        Row: {
+          allocated_amount: number
+          cod: number
+          expected_net: number
+          fee: number
+          fee_final: boolean
+          id: string
+          kind: string
+          order_id: string | null
+          receipt_id: string
+          tracking_number: string
+          voided: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          allocated_amount: number
+          cod: number
+          expected_net: number
+          fee: number
+          fee_final: boolean
+          id?: string
+          kind: string
+          order_id?: string | null
+          receipt_id: string
+          tracking_number: string
+          voided?: boolean
+        }
+        Update: {
+          allocated_amount?: number
+          cod?: number
+          expected_net?: number
+          fee?: number
+          fee_final?: boolean
+          id?: string
+          kind?: string
+          order_id?: string | null
+          receipt_id?: string
+          tracking_number?: string
+          voided?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_receipt_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_receipts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "fin_bosta_fee_offsets"
+            referencedColumns: ["receipt_id"]
+          },
+        ]
+      }
+      bosta_receipts: {
+        Row: {
+          account_id: string
+          cash_amount: number
+          cash_txn_id: string | null
+          cfo_action_id: string | null
+          confirmed_at: string
+          confirmed_by: string | null
+          confirmed_by_name: string | null
+          expected_at_confirm: number
+          id: string
+          idem_key: string
+          notes: string | null
+          payout_ref: string | null
+          previous_portion: number
+          received_amount: number
+          received_date: string
+          transfer_ref: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          voided_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          cash_amount: number
+          cash_txn_id?: string | null
+          cfo_action_id?: string | null
+          confirmed_at?: string
+          confirmed_by?: string | null
+          confirmed_by_name?: string | null
+          expected_at_confirm: number
+          id?: string
+          idem_key: string
+          notes?: string | null
+          payout_ref?: string | null
+          previous_portion?: number
+          received_amount: number
+          received_date: string
+          transfer_ref?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_by_name?: string | null
+        }
+        Update: {
+          account_id?: string
+          cash_amount?: number
+          cash_txn_id?: string | null
+          cfo_action_id?: string | null
+          confirmed_at?: string
+          confirmed_by?: string | null
+          confirmed_by_name?: string | null
+          expected_at_confirm?: number
+          id?: string
+          idem_key?: string
+          notes?: string | null
+          payout_ref?: string | null
+          previous_portion?: number
+          received_amount?: number
+          received_date?: string
+          transfer_ref?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bosta_receipts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "fin_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipts_cash_txn_id_fkey"
+            columns: ["cash_txn_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cash_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipts_cash_txn_id_fkey"
+            columns: ["cash_txn_id"]
+            isOneToOne: false
+            referencedRelation: "fin_possible_duplicate_movements"
+            referencedColumns: ["duplicate_of"]
+          },
+          {
+            foreignKeyName: "bosta_receipts_cash_txn_id_fkey"
+            columns: ["cash_txn_id"]
+            isOneToOne: false
+            referencedRelation: "fin_possible_duplicate_movements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bosta_settings: {
         Row: {
+          collections_cutover_at: string | null
+          collections_from: string
+          collections_sync: Json | null
           cost_fields: string[]
           id: boolean
           locations_refreshed_at: string | null
@@ -259,6 +656,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          collections_cutover_at?: string | null
+          collections_from?: string
+          collections_sync?: Json | null
           cost_fields?: string[]
           id?: boolean
           locations_refreshed_at?: string | null
@@ -269,6 +669,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          collections_cutover_at?: string | null
+          collections_from?: string
+          collections_sync?: Json | null
           cost_fields?: string[]
           id?: boolean
           locations_refreshed_at?: string | null
@@ -4432,6 +4835,362 @@ export type Database = {
       }
     }
     Views: {
+      bosta_collection_lines: {
+        Row: {
+          bosta_delivery_id: string | null
+          cashout_amount: number | null
+          cashout_date: string | null
+          cashout_ref: string | null
+          cod: number | null
+          cod_differs_from_order: boolean | null
+          cod_due: number | null
+          collection_status: string | null
+          created_in_bosta_at: string | null
+          customer_full_name: string | null
+          deducted_in_cash_earlier: number | null
+          deposited_at: string | null
+          detail_checked_at: string | null
+          exception_code: number | null
+          expected_net: number | null
+          fee: number | null
+          fee_breakdown: Json | null
+          fee_final: boolean | null
+          kind: string | null
+          match_note: string | null
+          match_status: string | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          payment_gateway: string | null
+          receipt_difference: number | null
+          receipt_id: string | null
+          received_amount: number | null
+          received_date: string | null
+          scope: string | null
+          shipment_id: string | null
+          state: number | null
+          terminal_at: string | null
+          terminal_date: string | null
+          total_selling_price: number | null
+          tracking_number: string | null
+          transfer_ref: string | null
+          type_code: number | null
+          updated_at: string | null
+          wallet_net: number | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_shipments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_receipt_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_receipts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "fin_bosta_fee_offsets"
+            referencedColumns: ["receipt_id"]
+          },
+        ]
+      }
+      bosta_line_core: {
+        Row: {
+          bosta_delivery_id: string | null
+          cashout_amount: number | null
+          cashout_date: string | null
+          cashout_ref: string | null
+          cod: number | null
+          cod_differs_from_order: boolean | null
+          cod_due: number | null
+          created_in_bosta_at: string | null
+          customer_full_name: string | null
+          deposited_at: string | null
+          detail_checked_at: string | null
+          exception_code: number | null
+          expected_net: number | null
+          fee: number | null
+          fee_breakdown: Json | null
+          fee_final: boolean | null
+          kind: string | null
+          match_note: string | null
+          match_status: string | null
+          order_id: string | null
+          order_number: string | null
+          order_status: string | null
+          payment_gateway: string | null
+          scope: string | null
+          shipment_id: string | null
+          state: number | null
+          terminal_at: string | null
+          terminal_date: string | null
+          total_selling_price: number | null
+          tracking_number: string | null
+          type_code: number | null
+          updated_at: string | null
+          wallet_net: number | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "bosta_shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bosta_payout_summary: {
+        Row: {
+          bosta_amount: number | null
+          cod: number | null
+          confirmed_by_name: string | null
+          description: string | null
+          difference: number | null
+          expected_net: number | null
+          fees: number | null
+          fees_final: boolean | null
+          open_lines: number | null
+          payout_date: string | null
+          previous_lines: number | null
+          previous_portion: number | null
+          receipt_id: string | null
+          received_amount: number | null
+          received_date: string | null
+          reference: string | null
+          status: string | null
+          unmatched_amount: number | null
+          unmatched_lines: number | null
+          workflow_lines: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      bosta_receipt_orders: {
+        Row: {
+          order_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cancelled_shipping_loss_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_collection_review"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_kashier_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "fin_order_facts"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_ops_queue"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "bosta_deliveries_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bosta_receipt_summary: {
+        Row: {
+          account_id: string | null
+          account_name: string | null
+          cash_amount: number | null
+          cash_txn_id: string | null
+          cfo_action_id: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          confirmed_by_name: string | null
+          difference: number | null
+          expected_at_confirm: number | null
+          expected_now: number | null
+          fees_final: boolean | null
+          id: string | null
+          idem_key: string | null
+          notes: string | null
+          orders: number | null
+          payout_ref: string | null
+          previous_portion: number | null
+          received_amount: number | null
+          received_date: string | null
+          transfer_ref: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          voided_by_name: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "bosta_receipts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "fin_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipts_cash_txn_id_fkey"
+            columns: ["cash_txn_id"]
+            isOneToOne: false
+            referencedRelation: "fin_cash_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bosta_receipts_cash_txn_id_fkey"
+            columns: ["cash_txn_id"]
+            isOneToOne: false
+            referencedRelation: "fin_possible_duplicate_movements"
+            referencedColumns: ["duplicate_of"]
+          },
+          {
+            foreignKeyName: "bosta_receipts_cash_txn_id_fkey"
+            columns: ["cash_txn_id"]
+            isOneToOne: false
+            referencedRelation: "fin_possible_duplicate_movements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_bosta_fee_offsets: {
+        Row: {
+          amount: number | null
+          deducted_on: string | null
+          entry_date: string | null
+          order_id: string | null
+          payout_ref: string | null
+          receipt_id: string | null
+          ref: string | null
+          source: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       fin_cancellation_shipping_losses: {
         Row: {
           id: string | null
@@ -4702,6 +5461,17 @@ export type Database = {
           note: string | null
           order_id: string | null
           order_number: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      fin_order_shipping_deductions: {
+        Row: {
+          amount: number | null
+          entry_date: string | null
+          order_id: string | null
+          ref: string | null
+          source: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -4994,6 +5764,11 @@ export type Database = {
         Args: { p_order: string; p_user: string; p_user_name: string }
         Returns: Json
       }
+      bosta_collections_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      bosta_confirm_receipt: { Args: { p: Json }; Returns: Json }
       bosta_mark_result: {
         Args: {
           p_delivery_id: string
@@ -5007,8 +5782,22 @@ export type Database = {
         Returns: undefined
       }
       bosta_order_cod: { Args: { p_order: string }; Returns: number }
+      bosta_receipt_preview: {
+        Args: {
+          p_account: string
+          p_amount: number
+          p_date: string
+          p_payout_ref: string
+          p_trackings: string[]
+        }
+        Returns: Json
+      }
       bosta_record_event: {
         Args: { p: Json; p_source?: string }
+        Returns: Json
+      }
+      bosta_void_receipt: {
+        Args: { p_id: string; p_reason: string }
         Returns: Json
       }
       can_finance: { Args: { _uid: string }; Returns: boolean }
