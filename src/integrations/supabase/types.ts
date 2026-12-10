@@ -70,6 +70,58 @@ export type Database = {
         }
         Relationships: []
       }
+      bosta_baseline_closures: {
+        Row: {
+          cashout_ref: string | null
+          category: string | null
+          closed_at: string
+          cod: number | null
+          deducted_in_cash_earlier: number | null
+          expected_net: number | null
+          expense_status: string | null
+          fee: number | null
+          fee_final: boolean | null
+          order_id: string | null
+          order_number: string | null
+          scope_at_close: string
+          snapshot: NonNullable<Json>
+          tracking_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          cashout_ref?: string | null
+          category?: string | null
+          closed_at: string
+          cod?: number | null
+          deducted_in_cash_earlier?: number | null
+          expected_net?: number | null
+          expense_status?: string | null
+          fee?: number | null
+          fee_final?: boolean | null
+          order_id?: string | null
+          order_number?: string | null
+          scope_at_close: string
+          snapshot: NonNullable<Json>
+          tracking_number: string
+        }
+        Update: {
+          cashout_ref?: string | null
+          category?: string | null
+          closed_at?: string
+          cod?: number | null
+          deducted_in_cash_earlier?: number | null
+          expected_net?: number | null
+          expense_status?: string | null
+          fee?: number | null
+          fee_final?: boolean | null
+          order_id?: string | null
+          order_number?: string | null
+          scope_at_close?: string
+          snapshot?: NonNullable<Json>
+          tracking_number?: string
+        }
+        Relationships: []
+      }
       bosta_collection_audit: {
         Row: {
           action: string
@@ -406,6 +458,28 @@ export type Database = {
         }
         Relationships: []
       }
+      bosta_payout_closures: {
+        Row: {
+          closed_at: string
+          reference: string
+          snapshot: NonNullable<Json>
+          status_at_close: string
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at: string
+          reference: string
+          snapshot: NonNullable<Json>
+          status_at_close: string
+        }
+        Update: {
+          closed_at?: string
+          reference?: string
+          snapshot?: NonNullable<Json>
+          status_at_close?: string
+        }
+        Relationships: []
+      }
       bosta_payouts: {
         Row: {
           amount: number | null
@@ -715,6 +789,8 @@ export type Database = {
       }
       bosta_settings: {
         Row: {
+          baseline_at: string | null
+          baseline_note: string | null
           collections_cutover_at: string | null
           collections_from: string
           collections_sync: Json | null
@@ -729,6 +805,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          baseline_at?: string | null
+          baseline_note?: string | null
           collections_cutover_at?: string | null
           collections_from?: string
           collections_sync?: Json | null
@@ -742,6 +820,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          baseline_at?: string | null
+          baseline_note?: string | null
           collections_cutover_at?: string | null
           collections_from?: string
           collections_sync?: Json | null
@@ -5075,6 +5155,7 @@ export type Database = {
           order_status: string | null
           payment_gateway: string | null
           scope: string | null
+          scope_at_close: string | null
           shipment_id: string | null
           state: number | null
           terminal_at: string | null
