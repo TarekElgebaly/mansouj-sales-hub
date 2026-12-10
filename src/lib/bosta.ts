@@ -431,3 +431,58 @@ export function pickBySkus(
   });
   return ok.length === 1 ? ok[0] : null;
 }
+
+// ---------------------------------------------------------------- transfer receipts
+/** Receipt categories that ADD to the transfer (everything else Bosta lists is a deduction). */
+const RECEIPT_CREDITS = new Set([
+  "cash_collection_cycle",
+  "compensation",
+  "promotion",
+  "packing_materials_refunded",
+  "borrow",
+]);
+
+/**
+ * Bosta's transfer (cash-out) receipt → the figures we need, nothing else (no bank account,
+ * no beneficiary name). Shape verified 2026-12-10 on THUCOD10DEC26:
+ * data.{transaction_id, transactionDate, amount, openingBalance, receiptData.{<category>: {amount, number_of_orders}}}
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseTransferReceipt(json: any) {
+  const d = json?.data ?? json;
+  if (!d || d.amount == null) return null;
+  const parts: Record<string, { amount: number; orders: number | null }> = {};
+  for (const [k, v] of Object.entries((d.receiptData ?? {}) as Record<string, any>)) {
+    const amt = toNum(v?.amount);
+    if (amt == null || amt === 0) continue;
+    parts[k] = {
+      amount: Math.abs(amt),
+      orders: v?.number_of_orders != null ? Number(v.number_of_orders) : null,
+    };
+  }
+  const get = (k: string) => parts[k]?.amount ?? 0;
+  const otherCharges = Object.entries(parts)
+    .filter(([k]) => !RECEIPT_CREDITS.has(k) && k !== "bosta_fees_cycle")
+    .reduce((s, [, v]) => s + v.amount, 0);
+  const otherCredits = Object.entries(parts)
+    .filter(([k]) => RECEIPT_CREDITS.has(k) && k !== "cash_collection_cycle")
+    .reduce((s, [, v]) => s + v.amount, 0);
+  const amount = toNum(d.amount) ?? 0;
+  const computed =
+    Math.round(
+      (get("cash_collection_cycle") + otherCredits - get("bosta_fees_cycle") - otherCharges) * 100,
+    ) / 100;
+  return {
+    reference: String(d.transaction_id ?? ""),
+    date: isoOf(d.transactionDate)?.slice(0, 10) ?? null,
+    amount,
+    collected: get("cash_collection_cycle"),
+    bosta_fees: get("bosta_fees_cycle"),
+    pickup_fees: get("pickup_fees"),
+    other_charges: Math.round((otherCharges - get("pickup_fees")) * 100) / 100,
+    other_credits: Math.round(otherCredits * 100) / 100,
+    parts,
+    // the receipt must add up; if Bosta's own lines don't explain the amount we say so
+    consistent: Math.abs(computed - amount) < 0.01,
+  };
+}
