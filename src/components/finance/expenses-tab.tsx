@@ -137,7 +137,14 @@ export function ExpensesTab() {
               {rows.map((e) => (
                 <TableRow key={e.id}>
                   <TableCell>{fmtDate(e.expense_date)}</TableCell>
-                  <TableCell>{e.category}</TableCell>
+                  <TableCell>
+                    {e.category}
+                    {(e as { subcategory?: string | null }).subcategory ? (
+                      <span className="block text-[11px] text-muted-foreground">
+                        {(e as { subcategory?: string | null }).subcategory}
+                      </span>
+                    ) : null}
+                  </TableCell>
                   <TableCell className="text-muted-foreground">{e.description || "—"}</TableCell>
                   <TableCell className="text-right font-medium">{egp(e.amount)}</TableCell>
                   <TableCell className="text-right">

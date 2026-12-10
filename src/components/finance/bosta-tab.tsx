@@ -8,7 +8,7 @@
 //   D. مصاريف الشحن — every Bosta fee, once
 // Finance users only (RLS + SECURITY DEFINER functions that check can_finance).
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -163,6 +163,19 @@ export function BostaTab() {
           .limit(40)
       ).data ?? [],
   });
+  const pickups = useQuery({
+    queryKey: ["cfo-cash", "bosta", "pickups"],
+    queryFn: async () =>
+      (
+        await db
+          .from("expenses")
+          .select("id,expense_date,amount,bosta_payout_ref,paid_from_account_id,description")
+          .eq("subcategory", "Bosta Pickup Fees")
+          .order("expense_date", { ascending: false })
+          .limit(60)
+      ).data ?? [],
+  });
+  const [recordingPickup, setRecordingPickup] = useState(false);
   const receipts = useQuery({
     queryKey: ["cfo-cash", "bosta", "receipts"],
     queryFn: async () =>
@@ -643,7 +656,36 @@ export function BostaTab() {
       </Section>
 
       {/* D */}
-      <Section title="د · مصاريف الشحن · Shipping expenses" subtitle="كل رسوم بوسطة، مرة واحدة بس">
+      <Section
+        title="د · مصاريف الشحن · Shipping expenses"
+        subtitle="كل رسوم بوسطة، مرة واحدة بس"
+        action={
+          <Button size="sm" variant="outline" onClick={() => setRecordingPickup(true)}>
+            تسجيل رسوم بيك أب
+          </Button>
+        }
+      >
+        {((pickups.data ?? []) as any[]).length ? (
+          <div className="divide-y rounded-xl border text-sm">
+            <div className="px-4 py-2 text-xs font-medium text-muted-foreground">
+              رسوم بيك أب بوسطة · Bosta Pickup Fees (مش متوزعة على الأوردرات)
+            </div>
+            {((pickups.data ?? []) as any[]).map((x) => (
+              <div
+                key={x.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+              >
+                <div className="min-w-0 text-xs text-muted-foreground">
+                  {x.expense_date}
+                  {x.bosta_payout_ref
+                    ? ` · اتخصمت في تحويل ${x.bosta_payout_ref}`
+                    : " · اتدفعت من حساب"}
+                </div>
+                <span className="tabular-nums">{egp(n(x.amount))}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {!expenseLines.length ? (
           <Empty>مفيش مصاريف شحن هنا</Empty>
         ) : (
@@ -757,6 +799,17 @@ export function BostaTab() {
             setTarget(null);
             setPicked(new Set());
             refresh();
+          }}
+        />
+      ) : null}
+      {recordingPickup ? (
+        <PickupDialog
+          payouts={(payouts.data ?? []) as any[]}
+          onClose={() => setRecordingPickup(false)}
+          onDone={() => {
+            setRecordingPickup(false);
+            refresh();
+            qc.invalidateQueries({ queryKey: ["expenses"] });
           }}
         />
       ) : null}
@@ -924,12 +977,33 @@ function ConfirmDialog({
   );
   const [amount, setAmount] = useState(String(Math.round(target.expected * 100) / 100));
   const rep = target.payout?.reported_amount != null ? target.payout : null;
+  // Pickup fees only when Bosta's receipt shows one (or one was recorded manually for this transfer);
+  // never a fixed amount and never computed from the number of orders.
+  const repPickup = rep ? n(rep.reported_pickup_fees) : 0;
+  const [pickup, setPickup] = useState(repPickup > 0 ? String(repPickup) : "0");
   const [other, setOther] = useState(
-    rep && n(rep.reported_charges_net) > 0 ? String(n(rep.reported_charges_net)) : "0",
+    rep && n(rep.reported_charges_net) - repPickup > 0
+      ? String(Math.round((n(rep.reported_charges_net) - repPickup) * 100) / 100)
+      : "0",
   );
-  const [otherNote, setOtherNote] = useState(
-    rep && n(rep.reported_pickup_fees) ? "رسوم بيك أب (من إيصال بوسطة)" : "",
-  );
+  const [otherNote, setOtherNote] = useState("");
+  const manualPickup = useQuery({
+    queryKey: ["cfo-cash", "bosta", "pickup-for", target.payout?.reference ?? null],
+    enabled: !!target.payout?.reference,
+    queryFn: async () =>
+      (
+        await db
+          .from("expenses")
+          .select("id,amount,expense_date,paid_from_account_id")
+          .eq("subcategory", "Bosta Pickup Fees")
+          .eq("bosta_payout_ref", target.payout!.reference)
+          .maybeSingle()
+      ).data as { id: string; amount: number; paid_from_account_id: string | null } | null,
+  });
+  const manualPick = manualPickup.data ?? null;
+  useEffect(() => {
+    if (manualPick && !manualPick.paid_from_account_id) setPickup(String(n(manualPick.amount)));
+  }, [manualPick]);
   const [date, setDate] = useState(
     rep?.reported_date && rep.reported_date <= cairoToday() ? rep.reported_date : cairoToday(),
   );
@@ -954,7 +1028,8 @@ function ConfirmDialog({
     ((accounts.data ?? []) as any[])[0]?.id ||
     "";
   const amt = amount.trim() === "" ? null : Number(amount);
-  const oth = Number(other || 0);
+  const pick = Number(pickup || 0);
+  const oth = pick + Number(other || 0);
   const preview = useQuery({
     queryKey: [
       "cfo-cash",
@@ -994,6 +1069,7 @@ function ConfirmDialog({
           trackings: target.payout ? null : target.trackings,
           amount: amt,
           other_charges: oth,
+          pickup_fees: pick,
           other_charges_note: otherNote || null,
           date,
           account_id: acc,
@@ -1054,13 +1130,31 @@ function ConfirmDialog({
               />
             </div>
           </div>
+          <div className="space-y-1">
+            <Label>رسوم بيك أب بوسطة · Bosta Pickup Fees</Label>
+            <Input
+              inputMode="decimal"
+              value={pickup}
+              disabled={!!manualPick}
+              onChange={(e) => setPickup(e.target.value)}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {manualPick
+                ? manualPick.paid_from_account_id
+                  ? "رسوم البيك أب للتحويل ده متسجلة إنها اتدفعت من حساب — مينفعش تتخصم تاني هنا."
+                  : `متسجلة يدوي قبل كده (${egp(n(manualPick.amount))}) — هتتربط بالتحويل ومش هتتسجل مرتين.`
+                : repPickup > 0
+                  ? "من إيصال بوسطة."
+                  : "إيصال بوسطة مفيهوش رسوم بيك أب — اكتب مبلغ بس لو اتخصم فعلاً."}
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>رسوم بوسطة أخرى في التحويل</Label>
               <Input inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>نوعها (مثلاً بيك أب)</Label>
+              <Label>نوعها</Label>
               <Input value={otherNote} onChange={(e) => setOtherNote(e.target.value)} />
             </div>
           </div>
@@ -1096,7 +1190,8 @@ function ConfirmDialog({
               <Row k="المتوقع من الشحنات (قبل البيك أب)" v={egp(n(P.expected_transfer))} />
               {rep ? <Row k="بوسطة بتقول حوّلت" v={egp(n(rep.reported_amount))} /> : null}
               <Row k="إنت بتأكد إنه وصل (حركة البنك)" v={amt == null ? "—" : egp(amt)} strong />
-              {oth ? <Row k="رسوم أخرى (مصروف شحن)" v={egp(oth)} /> : null}
+              {pick ? <Row k="رسوم بيك أب بوسطة (مصروف شحن)" v={egp(pick)} /> : null}
+              {oth - pick ? <Row k="رسوم أخرى (مصروف شحن)" v={egp(oth - pick)} /> : null}
               <Row k="الفرق" v={egp(diff)} tone={Math.abs(diff) >= 0.5 ? "bad" : "good"} />
               <div className="my-1 border-t" />
               <Row
@@ -1320,6 +1415,141 @@ function ReportDialog({
             }}
           >
             حفظ
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Manual Bosta pickup fee (owner rule 2026-12-10): only an actual charge. Either deducted inside a Bosta
+ * transfer (no cash movement; that transfer's confirmation reuses it) or paid separately from an account.
+ */
+function PickupDialog({
+  payouts,
+  onClose,
+  onDone,
+}: {
+  payouts: any[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(cairoToday());
+  const [how, setHow] = useState<"transfer" | "account">("transfer");
+  const [ref, setRef] = useState(
+    payouts.find((p) => p.status !== "matched" && !p.receipt_id)?.reference ?? "",
+  );
+  const [account, setAccount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const accounts = useQuery({
+    queryKey: ["cfo-cash", "bosta", "accounts"],
+    queryFn: async () =>
+      (
+        await db
+          .from("fin_accounts")
+          .select("id,name,receives_collections")
+          .eq("active", true)
+          .order("name")
+      ).data ?? [],
+  });
+  const acc = account || ((accounts.data ?? []) as any[])[0]?.id || "";
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { error } = await db.rpc("bosta_record_pickup_fee", {
+        p: {
+          amount: Number(amount),
+          date,
+          payout_ref: how === "transfer" ? ref : null,
+          paid_from_account_id: how === "account" ? acc : null,
+          note: note || null,
+        },
+      });
+      if (error) throw new Error(error.message);
+      toast.success("اتسجلت رسوم البيك أب");
+      onDone();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>رسوم بيك أب بوسطة · Bosta Pickup Fees</DialogTitle>
+        </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          سجّل بس رسوم اتخصمت فعلاً (البيك أب مش ثابت ومش بيتحسب بعدد الأوردرات). بتتسجل مصروف شحن
+          ومش بتتوزع على الأوردرات، ومرة واحدة بس لكل تحويل.
+        </p>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="space-y-1">
+            <Label>المبلغ</Label>
+            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label>التاريخ</Label>
+            <Input
+              type="date"
+              value={date}
+              max={cairoToday()}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="flex gap-2 text-xs">
+          <Toggle on={how === "transfer"} onClick={() => setHow("transfer")}>
+            اتخصمت من تحويل بوسطة
+          </Toggle>
+          <Toggle on={how === "account"} onClick={() => setHow("account")}>
+            اتدفعت من حساب
+          </Toggle>
+        </div>
+        {how === "transfer" ? (
+          <div className="space-y-1 text-sm">
+            <Label>مرجع التحويل</Label>
+            <select className={sel} value={ref} onChange={(e) => setRef(e.target.value)}>
+              <option value="">— اختار —</option>
+              {payouts.map((p) => (
+                <option key={p.reference} value={p.reference}>
+                  {p.reference} {p.payout_date ? `· ${p.payout_date}` : ""}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              مفيش حركة كاش — التحويل وصل بعد خصمها. لما تأكد التحويل هتتربط بيه ومش هتتخصم مرتين.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1 text-sm">
+            <Label>الحساب</Label>
+            <select className={sel} value={acc} onChange={(e) => setAccount(e.target.value)}>
+              {((accounts.data ?? []) as any[]).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="space-y-1 text-sm">
+          <Label>ملاحظة (اختياري)</Label>
+          <Input value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button
+            onClick={save}
+            disabled={busy || !(Number(amount) > 0) || !date || (how === "transfer" ? !ref : !acc)}
+          >
+            تسجيل
           </Button>
         </DialogFooter>
       </DialogContent>
