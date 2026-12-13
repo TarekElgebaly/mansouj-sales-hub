@@ -1,4 +1,5 @@
-// Bosta · بوسطة (owner's final rules 2026-12-10):
+// Bosta · بوسطة (owner's final rules 2026-12-10; simple layout approved 2026-12-13: status, three
+// numbers, "needs you", one shipments list with tabs, transfers, shipping expenses, how it works):
 //   A. المستحقات — delivered COD orders Bosta still owes (COD − actual fees), not cash yet
 //   B. التحويلات — Bosta transfers with the full reconciliation; the owner confirms the ACTUAL
 //      bank amount (one cash movement) and linked entries settle shipping already deducted /
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { BOSTA_STATES } from "@/lib/bosta";
-import { Chip, Empty, Note, Section, Stat } from "./fin-ui";
+import { Chip, Empty, Section } from "./fin-ui";
 import { usePeriod } from "./period-filter";
 
 const db = supabase as any;
@@ -44,13 +45,6 @@ const trackingUrl = (t: string) =>
   `https://bosta.co/tracking-shipments?shipment-number=${encodeURIComponent(t)}`;
 type Tone = "default" | "warn" | "bad" | "good";
 
-const COD_STATUS: Record<string, { t: string; tone: Tone }> = {
-  estimated: { t: "تقديري", tone: "warn" },
-  pending: { t: "في انتظار التحصيل", tone: "default" },
-  received: { t: "تم التحصيل", tone: "good" },
-  matched: { t: "مطابق", tone: "good" },
-  discrepancy: { t: "يوجد فرق", tone: "bad" },
-};
 const TRANSFER_STATUS: Record<string, { t: string; tone: Tone }> = {
   pending: { t: "مستني تأكيد الاستلام", tone: "warn" },
   partial: { t: "جزء منه اتأكد", tone: "warn" },
@@ -73,14 +67,14 @@ const SETTLE: Record<string, string> = {
   settled: "اتخصمت في تحويل متأكد",
 };
 const CAT: Record<string, string> = {
-  cod: "بتحصيل",
-  zero_cod: "بدون تحصيل",
+  cod: "بوسطة بتحصّل",
+  zero_cod: "اتدفعت مباشرة",
   returned: "مرتجع/مرفوض",
 };
 const FEE_LABEL: Record<string, string> = {
   shipping_fees: "شحن",
   collection_fees: "تحصيل",
-  cod_fees: "COD",
+  cod_fees: "رسوم تحصيل",
   vat: "ضريبة",
   insurance_fees: "تأمين",
   expedite_fees: "تحويل تاني يوم",
@@ -95,7 +89,13 @@ const FEE_LABEL: Record<string, string> = {
   bundle_discount: "خصم باقة",
 };
 const payLabel = (g: string | null) =>
-  !g ? "—" : /kashier/i.test(g) ? "كاشير" : /cash on delivery|cod/i.test(g) ? "COD / مباشر" : g;
+  !g
+    ? "—"
+    : /kashier/i.test(g)
+      ? "كاشير"
+      : /cash on delivery|cod/i.test(g)
+        ? "الدفع عند الاستلام"
+        : g;
 
 async function api(path: string, body: unknown) {
   const { data } = await supabase.auth.getSession();
@@ -131,6 +131,49 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
     </button>
   );
 }
+
+const cairoTime = (v: string) =>
+  new Date(v).toLocaleString("ar-EG", {
+    timeZone: "Africa/Cairo",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+
+/** One plain-Arabic status per shipment (display only). */
+function shipStatus(l: any): { t: string; tone: Tone } {
+  if (l.scope === "in_transit") return { t: BOSTA_STATES[l.state] ?? "في الطريق", tone: "default" };
+  if (l.scope === "baseline_closed") return { t: "مقفولة · قبل البداية الجديدة", tone: "default" };
+  if (l.scope === "previous") return { t: "قبل 9 ديسمبر", tone: "default" };
+  if (l.scope === "collected_earlier") return { t: "فلوسها متسجلة قبل كده", tone: "default" };
+  if (l.category === "returned") return { t: "مرتجع", tone: "default" };
+  if (l.category === "zero_cod")
+    return l.first_archived_at
+      ? { t: "اتدفعت لمنسوج مباشرة", tone: "good" }
+      : { t: "لسه ما اتأرشفتش في شوبيفاي", tone: "warn" };
+  if (l.receipt_id)
+    return l.collection_status === "discrepancy"
+      ? { t: "فلوسها وصلت · فيه فرق", tone: "bad" }
+      : { t: "فلوسها وصلت", tone: "good" };
+  return l.cashout_ref
+    ? { t: "في تحويل مستني تأكيدك", tone: "warn" }
+    : { t: "مستنية بوسطة تحوّل", tone: "default" };
+}
+
+const SHIP_TABS = [
+  ["transit", "في الطريق"],
+  ["awaiting", "اتسلمت ومستنية فلوسها"],
+  ["paid", "فلوسها وصلت"],
+  ["direct", "اتدفعت مباشرة"],
+  ["returned", "مرتجع"],
+] as const;
+type ShipTab = (typeof SHIP_TABS)[number][0];
+const SHIP_HINT: Record<ShipTab, string> = {
+  transit: "بوسطة شالتها ولسه ما اتسلمتش",
+  awaiting: "العميل استلم ودفع لبوسطة، وبوسطة لسه ما حوّلتش الفلوس أو إنت لسه ما أكدتش إنها وصلت",
+  paid: "إنت أكدت إن تحويلها وصل",
+  direct: "العميل دفع لمنسوج مباشرة، وبوسطة مش بتحصّل حاجة — بنتابع رسوم الشحن بس",
+  returned: "رجعت أو العميل رفضها",
+};
 
 export function BostaTab() {
   const qc = useQueryClient();
@@ -196,11 +239,9 @@ export function BostaTab() {
       ).data ?? [],
   });
 
-  const [codFilter, setCodFilter] = useState("open");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [tab, setTab] = useState<ShipTab>("awaiting");
+  const [showOld, setShowOld] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState<Target | null>(null);
   const [voiding, setVoiding] = useState<any>(null);
   const [reporting, setReporting] = useState<any>(null);
@@ -210,28 +251,26 @@ export function BostaTab() {
   const C = S?.current;
   const P = S?.period;
   const all = (lines.data ?? []) as any[];
-  const inDates = (l: any) =>
-    (!from || (l.terminal_date ?? "") >= from) && (!to || (l.terminal_date ?? "") <= to);
-  const codLines = all.filter(
-    (l) =>
-      l.scope === "workflow" &&
-      l.category === "cod" &&
-      inDates(l) &&
-      (codFilter === "all" ||
-        (codFilter === "open" ? !l.receipt_id : l.collection_status === codFilter)),
-  );
-  const zeroLines = all.filter(
-    (l) => l.scope === "workflow" && l.category === "zero_cod" && inDates(l),
-  );
+  const unmatched = all.filter((l) => l.scope === "unmatched");
+  const byTab: Record<ShipTab, any[]> = {
+    transit: all.filter((l) => l.scope === "in_transit"),
+    awaiting: all.filter((l) => l.scope === "workflow" && l.category === "cod" && !l.receipt_id),
+    paid: all.filter((l) => l.scope === "workflow" && l.category === "cod" && !!l.receipt_id),
+    direct: all.filter((l) => l.scope === "workflow" && l.category === "zero_cod"),
+    returned: all.filter(
+      (l) => l.category === "returned" && !["unmatched", "in_transit"].includes(l.scope),
+    ),
+  };
   const expenseLines = all.filter(
     (l) =>
       l.in_window &&
       ["workflow", "collected_earlier"].includes(l.scope) &&
-      ["cod", "zero_cod", "returned"].includes(l.category) &&
-      inDates(l),
+      ["cod", "zero_cod", "returned"].includes(l.category),
   );
-  const unmatched = all.filter((l) => l.scope === "unmatched");
-  const transit = all.filter((l) => l.scope === "in_transit");
+  const allPayouts = (payouts.data ?? []) as any[];
+  const livePayouts = allPayouts.filter((p) => p.status !== "closed_baseline");
+  const oldPayouts = allPayouts.filter((p) => p.status === "closed_baseline");
+  const pendingPayouts = livePayouts.filter((p) => p.status === "pending");
   const pickedLines = all.filter((l) => picked.has(l.tracking_number));
   const pickedNet = pickedLines.reduce((s, l) => s + n(l.expected_net), 0);
   const toggle = (t: string) =>
@@ -267,181 +306,178 @@ export function BostaTab() {
     }
   };
   const lastSync = S?.last_sync;
+  const syncErrors = n(lastSync?.errors);
+  const walletBlocked =
+    !!lastSync && ([401, 403].includes(Number(lastSync.wallet_status)) || !!lastSync.wallet_error);
+  const transferRow = (p: any) => (
+    <TransferRow
+      key={p.reference}
+      p={p}
+      items={all.filter((l) => l.cashout_ref === p.reference)}
+      onConfirm={(expected) => setTarget({ payout: p, label: p.reference, expected })}
+      onReport={() => setReporting(p)}
+    />
+  );
+  const shown = byTab[tab];
+  const canPick = tab === "awaiting" || tab === "direct";
 
   return (
     <div className="space-y-8 pb-24">
-      <div className="space-y-2">
-        <div className="text-xs font-medium text-muted-foreground">
-          الأرصدة دلوقتي · Current balances
+      {/* 1 · status */}
+      <div
+        className={cn(
+          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border px-3 py-2 text-sm",
+          walletBlocked
+            ? "border-destructive/40 bg-destructive/10"
+            : lastSync?.at && !syncErrors
+              ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950"
+              : "border-amber-300 bg-amber-50 dark:bg-amber-950",
+        )}
+      >
+        <div className="min-w-0 space-y-0.5">
+          <div
+            className={cn(
+              lastSync?.at && !syncErrors
+                ? "text-emerald-800 dark:text-emerald-200"
+                : "text-amber-800 dark:text-amber-200",
+            )}
+          >
+            {lastSync?.at
+              ? `الشحنات: اتحدثت ${cairoTime(lastSync.at)}${syncErrors ? ` · ${syncErrors} شحنة ما اتقرتش` : ""}`
+              : "الشحنات: لسه ما اتحدثتش من بوسطة"}
+          </div>
+          {walletBlocked ? (
+            <div className="text-destructive">
+              التحويلات واقفة: بوسطة رافضة المفتاح في جزء المحفظة، فأي تحويل جديد مش هيظهر لحد ما
+              يتحط مفتاح جديد
+            </div>
+          ) : null}
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat
-            big
-            label="مستحقات بوسطة · Bosta owes"
-            value={C?.outstanding_cod_net}
-            tone="good"
-            hint={
-              C
-                ? `${C.outstanding_cod_orders} أوردر بتحصيل اتسلم · مش محسوب في الكاش${C.outstanding_cod_estimated_fees ? ` · ${C.outstanding_cod_estimated_fees} رسومها تقديرية` : ""}`
-                : undefined
-            }
-          />
-          <Stat
-            label="أوردرات COD مستنية التحصيل"
-            value={C?.outstanding_cod_gross}
-            hint={C ? `${C.outstanding_cod_orders} أوردر · قيمة التحصيل` : undefined}
-          />
-          <Stat
-            label="التحويلات المتأكدة"
-            value={C?.confirmed_transfers_total}
-            tone="good"
-            hint={C ? `${C.confirmed_transfers} تحويل` : undefined}
-          />
-          <Stat
-            label="رسوم شحن لسه هتتخصم"
-            value={C?.outstanding_shipping_fees}
-            tone="muted"
-            hint={
-              C
-                ? `${C.outstanding_shipping_fee_orders} شحنة بدون تحصيل/مرتجع${n(C.outstanding_fees_already_deducted_in_cash) ? ` · منها ${egp(n(C.outstanding_fees_already_deducted_in_cash))} متسجلة في الكاش` : ""}`
-                : undefined
-            }
-          />
-          <Stat
-            label="فروق تحويلات مفتوحة"
-            value={C?.discrepancy_amount}
-            tone={C?.discrepancies ? "bad" : "muted"}
-            hint={C ? `${C.discrepancies} تحويل` : undefined}
-          />
-          <Stat
-            label="COD في الطريق"
-            value={C?.in_transit_cod}
-            tone="muted"
-            hint={C ? `${C.in_transit_orders} شحنة اتشالت ولسه ما اتسلمتش` : undefined}
-          />
-        </div>
-        <div className="pt-2 text-xs font-medium text-muted-foreground">
-          إحصائيات الفترة · {pLabel}
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat
-            label="إجمالي مصاريف شحن بوسطة"
-            value={P?.shipping_expenses}
-            hint={
-              P
-                ? `${P.estimated_fee_shipments ? `${P.estimated_fee_shipments} تقديري · ` : ""}رسوم أخرى ${egp(n(P.other_bosta_charges))}`
-                : undefined
-            }
-          />
-          <Stat
-            label="متوسط الشحن للأوردر المتسلم"
-            value={P?.avg_shipping_per_delivered}
-            hint={P ? `${P.delivered_orders} أوردر` : undefined}
-          />
-          <Stat
-            label="مصاريف المرتجع والمرفوض"
-            value={P?.returned_refused_expenses}
-            tone="muted"
-            hint={P ? `${P.returned_refused_shipments} شحنة` : undefined}
-          />
-          <Stat label="اتحوّل من بوسطة في الفترة" value={P?.received} tone="muted" />
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {lastSync?.at
-            ? `آخر تحديث من بوسطة: ${new Date(lastSync.at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}`
-            : "لسه ما اتعملش تحديث من بوسطة"}
-        </span>
         <Button size="sm" variant="outline" disabled={syncing} onClick={sync}>
           {syncing ? "بيحدّث…" : "حدّث من بوسطة"}
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-muted-foreground">تاريخ التسليم من</span>
-        <Input
-          type="date"
-          className="h-8 w-36"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-        />
-        <span className="text-muted-foreground">لحد</span>
-        <Input
-          type="date"
-          className="h-8 w-36"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-        />
-        {from || to ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-8 text-xs"
-            onClick={() => (setFrom(""), setTo(""))}
-          >
-            مسح
-          </Button>
-        ) : null}
+      {/* 2 · the three numbers */}
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <BigStat
+            label="بوسطة مديونة لك"
+            value={C ? egp(n(C.outstanding_cod_net)) : "—"}
+            hint={C ? `${C.outstanding_cod_orders} أوردر اتسلم ولسه فلوسه ما وصلتش` : undefined}
+            good
+          />
+          <BigStat
+            label="مع بوسطة في الطريق"
+            value={C ? `${C.in_transit_orders} شحنة` : "—"}
+            hint={C ? `هتحصّل منهم ${egp(n(C.in_transit_cod))}` : undefined}
+          />
+          <BigStat
+            label={`مصاريف شحن الفترة · ${pLabel}`}
+            value={P ? egp(n(P.shipping_expenses)) : "—"}
+            hint={
+              P
+                ? `${P.delivered_orders} أوردر اتسلم · متوسط ${P.avg_shipping_per_delivered == null ? "—" : egp(n(P.avg_shipping_per_delivered))}`
+                : undefined
+            }
+          />
+        </div>
+        <details className="rounded-lg border px-3 py-2 text-sm">
+          <summary className="cursor-pointer select-none text-xs text-muted-foreground">
+            أرقام تانية
+          </summary>
+          <div className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+            <Mini
+              k={`تحويلات إنت أكدتها${C ? ` (${C.confirmed_transfers})` : ""}`}
+              v={C?.confirmed_transfers_total}
+            />
+            <Mini k="اتحوّل من بوسطة في الفترة" v={P?.received} />
+            <Mini
+              k={`اللي بوسطة مديونة بيه قبل خصم الرسوم${C?.outstanding_cod_estimated_fees ? ` (${C.outstanding_cod_estimated_fees} رسومها تقديرية)` : ""}`}
+              v={C?.outstanding_cod_gross}
+            />
+            <Mini
+              k={`رسوم شحن لسه بوسطة هتخصمها${C ? ` (${C.outstanding_shipping_fee_orders} شحنة)` : ""}`}
+              v={C?.outstanding_shipping_fees}
+            />
+            <Mini
+              k="منها متخصمة من الكاش قبل كده"
+              v={C?.outstanding_fees_already_deducted_in_cash}
+            />
+            <Mini
+              k={`فروق تحويلات مفتوحة${C ? ` (${C.discrepancies})` : ""}`}
+              v={C?.discrepancy_amount}
+              bad={!!C?.discrepancies}
+            />
+            <Mini
+              k={`مصاريف المرتجع والمرفوض في الفترة${P ? ` (${P.returned_refused_shipments} شحنة)` : ""}`}
+              v={P?.returned_refused_expenses}
+            />
+            <Mini
+              k={`رسوم بوسطة تانية في الفترة${P?.estimated_fee_shipments ? ` · ${P.estimated_fee_shipments} شحنة رسومها تقديرية` : ""}`}
+              v={P?.other_bosta_charges}
+            />
+          </div>
+        </details>
       </div>
 
-      {baseline.data ? (
-        <div className="rounded-lg border border-sky-300 bg-sky-50 p-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-100">
-          بداية جديدة لبوسطة من{" "}
-          {new Date(baseline.data).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}: كل
-          العمليات اللي قبلها اتقفلت كرصيد افتتاحي بموافقة المالك (مش متسجلة كتحصيل أو دفع)،
-          والشحنات اللي تتسلم بعدها بتمشي على القواعد الجديدة.
-        </div>
-      ) : null}
-
-      {unmatched.length ? (
-        <Section
-          title="شحنات محتاجة تحديد الأوردر"
-          subtitle="الأدلة مش كفاية (نفس العميل عنده كذا أوردر) — اكتب رقم الأوردر وهنتأكد من الموبايل قبل الربط"
-        >
-          <div className="divide-y rounded-xl border">
-            {unmatched.map((l) => (
-              <UnmatchedRow key={l.tracking_number} line={l} onDone={refresh} />
-            ))}
+      {/* 3 · needs you */}
+      <Section title="محتاج منك">
+        {!unmatched.length && !pendingPayouts.length ? (
+          <p className="text-sm text-muted-foreground">مفيش حاجة مستنياك</p>
+        ) : (
+          <div className="space-y-3">
+            {unmatched.length ? (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">
+                  شحنات مش عارفين هي بتاعة أنهي أوردر — اكتب رقم الأوردر وهنتأكد من الموبايل قبل
+                  الربط
+                </p>
+                <div className="divide-y rounded-xl border">
+                  {unmatched.map((l) => (
+                    <UnmatchedRow key={l.tracking_number} line={l} onDone={refresh} />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {pendingPayouts.length ? (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">تحويلات مستنية تأكد إنها وصلت البنك</p>
+                <div className="divide-y rounded-xl border">{pendingPayouts.map(transferRow)}</div>
+              </div>
+            ) : null}
           </div>
-        </Section>
-      ) : null}
+        )}
+      </Section>
 
-      {/* A */}
-      <Section
-        title="أ · المستحقات · Outstanding collections"
-        subtitle="أوردرات COD اتسلمت وبوسطة لسه ما حوّلتش فلوسها أو لسه ما أكدتش استلامها — مش كاش"
-      >
-        <div className="flex flex-wrap gap-2">
-          {[
-            ["open", "لسه ما اتحصلش"],
-            ["estimated", "تقديري"],
-            ["pending", "في انتظار التحصيل"],
-            ["received", "تم التحصيل"],
-            ["matched", "مطابق"],
-            ["discrepancy", "يوجد فرق"],
-            ["all", "الكل"],
-          ].map(([id, t]) => (
-            <Toggle key={id} on={codFilter === id} onClick={() => setCodFilter(id)}>
-              {t}
-            </Toggle>
+      {/* 4 · shipments */}
+      <Section title="الشحنات">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist">
+          {SHIP_TABS.map(([id, t]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs",
+                tab === id && "border-primary bg-primary text-primary-foreground",
+              )}
+            >
+              {t} ({byTab[id].length})
+            </button>
           ))}
         </div>
-        {C ? (
-          <div className="text-xs text-muted-foreground">
-            الإجمالي المستحق {egp(n(C.outstanding_cod_net))} · {C.outstanding_cod_orders} أوردر
-          </div>
-        ) : null}
-        {!codLines.length ? (
-          <Empty>مفيش أوردرات COD هنا</Empty>
+        <p className="text-xs text-muted-foreground">{SHIP_HINT[tab]}</p>
+        {!shown.length ? (
+          <Empty>مفيش شحنات هنا</Empty>
         ) : (
           <div className="space-y-2">
-            {codLines.map((l) => (
+            {shown.map((l) => (
               <div key={l.tracking_number} className="flex items-start gap-2">
-                {pickBox(l)}
+                {canPick ? pickBox(l) : null}
                 <div className="min-w-0 flex-1">
-                  <LineCard l={l} />
+                  <ShipRow l={l} />
                 </div>
               </div>
             ))}
@@ -449,148 +485,23 @@ export function BostaTab() {
         )}
       </Section>
 
-      {/* B */}
-      <Section
-        title="ب · التحويلات · Transfers"
-        subtitle="زي ما بوسطة حوّلتها فعلاً. التأكيد بيسجل المبلغ اللي وصل البنك بالظبط + تسويات مربوطة بقيود موجودة"
-      >
-        {!(payouts.data ?? []).length ? (
-          <Empty>
-            لسه مفيش تحويلات فيها شحنات من 9 ديسمبر. ممكن تختار شحنات من الأقسام وتعمل تحويل يدوي.
-          </Empty>
+      {/* 5 · transfers */}
+      <Section title="التحويلات من بوسطة">
+        {!livePayouts.length ? (
+          <Empty>لسه مفيش تحويلات. ممكن تختار شحنات من فوق وتأكد تحويل يدوي.</Empty>
         ) : (
-          <div className="divide-y rounded-xl border">
-            {(payouts.data as any[]).map((p) => {
-              const st = TRANSFER_STATUS[p.status] ?? { t: p.status, tone: "default" as Tone };
-              const isOpen = open.has(p.reference);
-              const items = all.filter((l) => l.cashout_ref === p.reference);
-              const canConfirm = p.status === "pending" && !p.unmatched_lines;
-              const hasReport = p.reported_amount != null;
-              return (
-                <div key={p.reference} className="px-4 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <button
-                      className="text-start"
-                      onClick={() =>
-                        setOpen((x) => {
-                          const y = new Set(x);
-                          if (y.has(p.reference)) y.delete(p.reference);
-                          else y.add(p.reference);
-                          return y;
-                        })
-                      }
-                    >
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        {isOpen ? "▾" : "▸"} <span className="font-mono">{p.reference}</span>
-                        {p.payout_date ? (
-                          <span className="text-xs text-muted-foreground">{p.payout_date}</span>
-                        ) : null}
-                        <Chip tone={st.tone}>{st.t}</Chip>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {p.cod_orders} أوردر بتحصيل · تحصيل {egp(n(p.gross_cod))} − رسومهم{" "}
-                        {egp(n(p.fees_cod))} − رسوم أوردرات تانية {egp(n(p.fees_other))}
-                        {p.unmatched_lines ? ` · ${p.unmatched_lines} شحنة محتاجة تحديد` : ""}
-                      </div>
-                      {p.status === "pending" ? (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {p.ready_to_confirm ? (
-                            <Chip tone="good">جاهز للتأكيد · كل الأرقام من بوسطة</Chip>
-                          ) : !hasReport ? (
-                            <Chip tone="warn">مبلغ التحويل من بوسطة لسه مش متاح</Chip>
-                          ) : (
-                            <>
-                              {!p.report_shipments_complete ? (
-                                <Chip tone="warn">إيصال بوسطة فيه شحنات مش ظاهرة هنا</Chip>
-                              ) : null}
-                              {Math.abs(n(p.reported_gap)) >= 0.5 ? (
-                                <Chip tone="bad">فرق مع إيصال بوسطة {egp(n(p.reported_gap))}</Chip>
-                              ) : null}
-                              {!p.fees_final ? <Chip tone="warn">فيه رسوم تقديرية</Chip> : null}
-                            </>
-                          )}
-                        </div>
-                      ) : null}
-                    </button>
-                    <div className="flex items-center gap-2">
-                      <div className="text-end">
-                        <div className="text-sm font-semibold tabular-nums">
-                          {egp(n(hasReport ? p.reported_amount : p.expected_after_charges))}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {hasReport ? "بوسطة حوّلت" : "المتوقع (من الشحنات)"}
-                        </div>
-                      </div>
-                      {canConfirm ? (
-                        <Button
-                          size="sm"
-                          className="h-8 text-xs"
-                          onClick={() =>
-                            setTarget({
-                              payout: p,
-                              label: p.reference,
-                              expected: n(hasReport ? p.reported_amount : p.expected_after_charges),
-                            })
-                          }
-                        >
-                          تأكيد استلام التحويل
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                  {p.status === "pending" && !hasReport ? (
-                    <div className="mt-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs"
-                        onClick={() => setReporting(p)}
-                      >
-                        إدخال أرقام إيصال بوسطة
-                      </Button>
-                    </div>
-                  ) : null}
-                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
-                    {hasReport ? (
-                      <>
-                        <Mini k="بوسطة: تحويل" v={p.reported_amount} />
-                        <Mini k="بوسطة: بيك أب ورسوم أخرى" v={p.reported_charges_net} />
-                      </>
-                    ) : null}
-                    <Mini k="رسوم شحن الأوردرات" v={n(p.fees_cod) + n(p.fees_other)} />
-                    <Mini k="رسوم متخصمة قبل كده" v={p.previously_deducted} />
-                    <Mini k="تحصيل متسجل قبل كده" v={p.previously_collected} />
-                    <Mini k="تسوية" v={p.reconciliation_adjustment} />
-                    <Mini k="إنت أكدت" v={p.received_amount} />
-                    {p.received_amount == null ? (
-                      <Mini
-                        k="الأثر المتوقع على الرصيد"
-                        v={
-                          n(hasReport ? p.reported_amount : p.expected_after_charges) +
-                          n(p.reconciliation_adjustment)
-                        }
-                      />
-                    ) : null}
-                    {p.received_amount != null ? (
-                      <>
-                        <Mini k="رسوم أخرى" v={p.other_charges} />
-                        <Mini k="أثر على الرصيد" v={p.balance_impact} />
-                        <Mini k="فرق" v={p.difference} bad={Math.abs(n(p.difference)) >= 0.5} />
-                      </>
-                    ) : null}
-                  </div>
-                  {isOpen ? (
-                    <div className="mt-3 space-y-2">
-                      {items.map((l) => (
-                        <LineCard key={l.tracking_number} l={l} compact />
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+          <div className="divide-y rounded-xl border">{livePayouts.map(transferRow)}</div>
         )}
+        {oldPayouts.length ? (
+          <div className="space-y-2">
+            <Toggle on={showOld} onClick={() => setShowOld((v) => !v)}>
+              التحويلات القديمة (قبل 10 ديسمبر) ({oldPayouts.length})
+            </Toggle>
+            {showOld ? (
+              <div className="divide-y rounded-xl border">{oldPayouts.map(transferRow)}</div>
+            ) : null}
+          </div>
+        ) : null}
         {(receipts.data ?? []).length ? (
           <details className="rounded-lg border px-3 py-2 text-sm">
             <summary className="cursor-pointer text-xs text-muted-foreground">
@@ -630,52 +541,9 @@ export function BostaTab() {
         ) : null}
       </Section>
 
-      {/* C */}
+      {/* 6 · shipping expenses */}
       <Section
-        title="ج · أوردرات بدون تحصيل · Zero COD"
-        subtitle="العميل دفع لمنسوج مباشرة (InstaPay/كاشير). التحصيل بالأرشيف في شوبيفاي زي ما هو — مفيش تأكيد استلام. اللي بيتتابع هنا رسوم بوسطة بس"
-      >
-        {!zeroLines.length ? (
-          <Empty>مفيش أوردرات بدون تحصيل</Empty>
-        ) : (
-          <div className="space-y-2">
-            {zeroLines.map((l) => (
-              <div key={l.tracking_number} className="flex items-start gap-2">
-                {pickBox(l)}
-                <div className="min-w-0 flex-1 rounded-lg border px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                      {l.order_number}
-                      <span className="font-normal text-muted-foreground">
-                        {l.customer_full_name}
-                      </span>
-                      <Chip tone={l.first_archived_at ? "good" : "warn"}>
-                        {l.first_archived_at ? "متأرشف · متحصّل" : "لسه ما اتأرشفش"}
-                      </Chip>
-                    </div>
-                    <div className="text-sm font-semibold tabular-nums">
-                      {egp(n(l.total_selling_price) - n(l.fee))}
-                    </div>
-                  </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    قيمة الأوردر {egp(n(l.total_selling_price))} · {payLabel(l.payment_gateway)} ·
-                    اتسلم {l.terminal_date ?? "—"} · شحن {egp(n(l.fee))}
-                    {l.fee_final ? "" : " (تقديري)"} · متسجل قبل كده{" "}
-                    {egp(n(l.deducted_in_cash_earlier))} ·{" "}
-                    {SETTLE[l.settlement_status] ?? l.settlement_status}
-                    {l.cashout_ref ? ` · ${l.cashout_ref}` : ""}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-
-      {/* D */}
-      <Section
-        title="د · مصاريف الشحن · Shipping expenses"
-        subtitle="كل رسوم بوسطة، مرة واحدة بس"
+        title="مصاريف الشحن"
         action={
           <Button size="sm" variant="outline" onClick={() => setRecordingPickup(true)}>
             تسجيل رسوم بيك أب
@@ -684,13 +552,13 @@ export function BostaTab() {
       >
         {((pickups.data ?? []) as any[]).length ? (
           <div className="divide-y rounded-xl border text-sm">
-            <div className="px-4 py-2 text-xs font-medium text-muted-foreground">
-              رسوم بيك أب بوسطة · Bosta Pickup Fees (مش متوزعة على الأوردرات)
+            <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
+              رسوم بيك أب بوسطة (مش متوزعة على الأوردرات)
             </div>
             {((pickups.data ?? []) as any[]).map((x) => (
               <div
                 key={x.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5"
               >
                 <div className="min-w-0 text-xs text-muted-foreground">
                   {x.expense_date}
@@ -706,79 +574,75 @@ export function BostaTab() {
         {!expenseLines.length ? (
           <Empty>مفيش مصاريف شحن هنا</Empty>
         ) : (
-          <div className="divide-y rounded-xl border text-sm">
-            {expenseLines.map((l) => {
-              const es = EXPENSE_STATUS[l.expense_status] ?? {
-                t: l.expense_status,
-                tone: "default" as Tone,
-              };
-              return (
-                <div
-                  key={l.tracking_number}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {l.order_number} <Chip>{CAT[l.category] ?? l.category}</Chip>
-                      <Chip tone={l.fee_final ? "default" : "warn"}>
-                        {l.fee_final ? "فعلي" : "تقديري"}
-                      </Chip>
-                      <Chip tone={es.tone}>{es.t}</Chip>
+          <details className="rounded-lg border px-3 py-2 text-sm">
+            <summary className="cursor-pointer select-none text-xs text-muted-foreground">
+              رسوم كل شحنة ({expenseLines.length})
+            </summary>
+            <div className="mt-2 divide-y">
+              {expenseLines.map((l) => {
+                const es = EXPENSE_STATUS[l.expense_status] ?? {
+                  t: l.expense_status,
+                  tone: "default" as Tone,
+                };
+                return (
+                  <div
+                    key={l.tracking_number}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1.5"
+                  >
+                    <div className="min-w-0 text-xs">
+                      <span className="font-medium">{l.order_number}</span>{" "}
+                      <span className="text-muted-foreground">
+                        · {CAT[l.category] ?? l.category} · {l.terminal_date} ·{" "}
+                        <span className={cn(es.tone === "bad" && "text-destructive")}>{es.t}</span>
+                        {n(l.deducted_in_cash_earlier)
+                          ? ` · متسجل ${egp(n(l.deducted_in_cash_earlier))}`
+                          : ""}
+                        {l.cashout_ref ? ` · ${l.cashout_ref}` : ""}
+                      </span>
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                      {l.terminal_date} · {l.tracking_number}
-                      {n(l.deducted_in_cash_earlier)
-                        ? ` · متسجل ${egp(n(l.deducted_in_cash_earlier))}`
-                        : ""}
-                      {l.cashout_ref ? ` · ${l.cashout_ref}` : ""}
-                    </div>
+                    <span className="flex items-center gap-1 tabular-nums">
+                      {l.fee_final ? null : <Chip tone="warn">تقديري</Chip>}
+                      {egp(n(l.fee))}
+                    </span>
                   </div>
-                  <span className="tabular-nums">{egp(n(l.fee))}</span>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </details>
         )}
       </Section>
 
-      {transit.length ? (
-        <Section title="في الطريق · In transit" subtitle="بوسطة شالتها ولسه ما اتسلمتش — مش مستحقة">
-          <div className="divide-y rounded-xl border text-sm">
-            {transit.map((l) => (
-              <div
-                key={l.tracking_number}
-                className="flex flex-wrap justify-between gap-2 px-4 py-2"
-              >
-                <span>
-                  {l.order_number} · {l.tracking_number} · {BOSTA_STATES[l.state] ?? l.state}
-                </span>
-                <span className="tabular-nums">{n(l.cod) ? egp(n(l.cod)) : "بدون تحصيل"}</span>
-              </div>
-            ))}
-          </div>
-        </Section>
-      ) : null}
-
-      <Note>
-        <p>• شوبيفاي هو مصدر قيمة الأوردر. تحصيل بوسطة الصفر مش معناه إن الأوردر قيمته صفر.</p>
-        <p>
-          • بدون تحصيل: لما تأرشف الأوردر في شوبيفاي بيتسجل التحصيل ناقص تكلفة الشحن الفعلية (أو 200
-          تقديري لحد ما بوسطة تأكد، وبعدها الفرق بس).
-        </p>
-        <p>
-          • بتحصيل (COD): بعد التسليم يبقى مستحق على بوسطة. الأرشفة ما بتدخلش كاش — الكاش بيزيد لما
-          تأكد استلام التحويل. أي جزء اتدفع مقدماً بيتحصل بالأرشيف عادي ومش بيتكرر.
-        </p>
-        <p>
-          • تأكيد التحويل: بيتسجل المبلغ اللي وصل البنك بالظبط. رسوم شحن أوردرات اتخصمت قبل كده من
-          الكاش بترجع مرة واحدة (لأن بوسطة خصمتها من التحويل)، وأي تحصيل اتسجل قبل كده بالأرشيف
-          بيتشال مرة واحدة. ده مش إيراد ولا ربح.
-        </p>
-        <p>
-          • رسوم بوسطة التانية في التحويل (زي رسوم البيك أب اليومية) بتتسجل مصروف شحن من غير حركة
-          كاش تانية. الفروق بتفضل للمراجعة ومش بتتشطب.
-        </p>
-      </Note>
+      {/* 7 · how it works */}
+      <details className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none">إزاي الصفحة دي بتحسب</summary>
+        <div className="mt-2 space-y-1 leading-relaxed">
+          {baseline.data ? (
+            <p>
+              • بداية جديدة لبوسطة من {cairoTime(baseline.data)}: كل العمليات اللي قبلها اتقفلت
+              كرصيد افتتاحي بموافقة المالك (مش متسجلة كتحصيل أو دفع)، والشحنات اللي تتسلم بعدها
+              بتمشي على القواعد الجديدة.
+            </p>
+          ) : null}
+          <p>• شوبيفاي هو مصدر قيمة الأوردر. تحصيل بوسطة الصفر مش معناه إن الأوردر قيمته صفر.</p>
+          <p>
+            • اتدفعت مباشرة: لما تأرشف الأوردر في شوبيفاي بيتسجل التحصيل ناقص تكلفة الشحن الفعلية
+            (أو 200 تقديري لحد ما بوسطة تأكد، وبعدها الفرق بس).
+          </p>
+          <p>
+            • بوسطة بتحصّل: بعد التسليم يبقى مستحق على بوسطة. الأرشفة ما بتدخلش كاش — الكاش بيزيد
+            لما تأكد استلام التحويل. أي جزء اتدفع مقدماً بيتحصل بالأرشيف عادي ومش بيتكرر.
+          </p>
+          <p>
+            • تأكيد التحويل: بيتسجل المبلغ اللي وصل البنك بالظبط. رسوم شحن أوردرات اتخصمت قبل كده من
+            الكاش بترجع مرة واحدة (لأن بوسطة خصمتها من التحويل)، وأي تحصيل اتسجل قبل كده بالأرشيف
+            بيتشال مرة واحدة. ده مش إيراد ولا ربح.
+          </p>
+          <p>
+            • رسوم بوسطة التانية في التحويل (زي رسوم البيك أب) بتتسجل مصروف شحن من غير حركة كاش
+            تانية. الفروق بتفضل للمراجعة ومش بتتشطب.
+          </p>
+        </div>
+      </details>
 
       {picked.size ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 p-3 backdrop-blur">
@@ -854,6 +718,33 @@ export function BostaTab() {
   );
 }
 
+function BigStat({
+  label,
+  value,
+  hint,
+  good,
+}: {
+  label: string;
+  value: string;
+  hint?: string | undefined;
+  good?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div
+        className={cn(
+          "mt-1 text-2xl font-semibold tabular-nums tracking-tight",
+          good && "text-emerald-600",
+        )}
+      >
+        {value}
+      </div>
+      {hint ? <div className="mt-1 text-xs text-muted-foreground">{hint}</div> : null}
+    </div>
+  );
+}
+
 function Mini({ k, v, bad }: { k: string; v: any; bad?: boolean }) {
   return (
     <div className="flex justify-between gap-2 rounded bg-muted/30 px-2 py-1">
@@ -865,60 +756,205 @@ function Mini({ k, v, bad }: { k: string; v: any; bad?: boolean }) {
   );
 }
 
-function LineCard({ l, compact }: { l: any; compact?: boolean }) {
-  const st =
-    l.category === "cod" && l.scope === "workflow"
-      ? (COD_STATUS[l.collection_status] ?? { t: l.collection_status, tone: "default" as Tone })
-      : {
-          t: l.scope === "previous" ? "قبل 9 ديسمبر" : (CAT[l.category] ?? l.category),
-          tone: "default" as Tone,
-        };
+/** One transfer: date, amount, orders, one status; the reconciliation sits under "تفاصيل الحساب". */
+function TransferRow({
+  p,
+  items,
+  onConfirm,
+  onReport,
+}: {
+  p: any;
+  items: any[];
+  onConfirm: (expected: number) => void;
+  onReport: () => void;
+}) {
+  const st = TRANSFER_STATUS[p.status] ?? { t: p.status, tone: "default" as Tone };
+  const hasReport = p.reported_amount != null;
+  const amount = n(hasReport ? p.reported_amount : p.expected_after_charges);
+  const canConfirm = p.status === "pending" && !p.unmatched_lines;
+  const orders = n(p.lines) || items.length || n(p.cod_orders);
+  return (
+    <div className="space-y-2 px-3 py-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="text-sm font-medium">{p.payout_date ?? "لسه مفيش تاريخ"}</div>
+          <div className="text-xs text-muted-foreground">{orders} أوردر</div>
+          <Chip tone={st.tone}>{st.t}</Chip>
+        </div>
+        <div className="text-end">
+          <div className="text-base font-semibold tabular-nums">{egp(amount)}</div>
+          <div className="text-[11px] text-muted-foreground">
+            {hasReport ? "بوسطة حوّلت" : "المتوقع من الشحنات"}
+          </div>
+        </div>
+      </div>
+      {canConfirm || (p.status === "pending" && !hasReport) ? (
+        <div className="flex flex-wrap gap-2">
+          {canConfirm ? (
+            <Button size="sm" className="h-8 text-xs" onClick={() => onConfirm(amount)}>
+              تأكيد استلام التحويل
+            </Button>
+          ) : null}
+          {p.status === "pending" && !hasReport ? (
+            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={onReport}>
+              إدخال أرقام إيصال بوسطة
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <details className="text-xs">
+        <summary className="cursor-pointer select-none text-muted-foreground">
+          تفاصيل الحساب
+        </summary>
+        <div className="mt-2 space-y-2">
+          <div className="text-muted-foreground">
+            رقم التحويل <span className="font-mono">{p.reference}</span> · {p.cod_orders} أوردر
+            بوسطة حصّلته · تحصيل {egp(n(p.gross_cod))} − رسومهم {egp(n(p.fees_cod))} − رسوم أوردرات
+            تانية {egp(n(p.fees_other))}
+            {p.unmatched_lines ? ` · ${p.unmatched_lines} شحنة محتاجة تحديد` : ""}
+          </div>
+          {p.status === "pending" ? (
+            <div className="flex flex-wrap gap-1">
+              {p.ready_to_confirm ? (
+                <Chip tone="good">جاهز للتأكيد · كل الأرقام من بوسطة</Chip>
+              ) : !hasReport ? (
+                <Chip tone="warn">مبلغ التحويل من بوسطة لسه مش متاح</Chip>
+              ) : (
+                <>
+                  {!p.report_shipments_complete ? (
+                    <Chip tone="warn">إيصال بوسطة فيه شحنات مش ظاهرة هنا</Chip>
+                  ) : null}
+                  {Math.abs(n(p.reported_gap)) >= 0.5 ? (
+                    <Chip tone="bad">فرق مع إيصال بوسطة {egp(n(p.reported_gap))}</Chip>
+                  ) : null}
+                  {!p.fees_final ? <Chip tone="warn">فيه رسوم تقديرية</Chip> : null}
+                </>
+              )}
+            </div>
+          ) : null}
+          <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            {hasReport ? (
+              <>
+                <Mini k="بوسطة: تحويل" v={p.reported_amount} />
+                <Mini k="بوسطة: بيك أب ورسوم أخرى" v={p.reported_charges_net} />
+              </>
+            ) : null}
+            <Mini k="رسوم شحن الأوردرات" v={n(p.fees_cod) + n(p.fees_other)} />
+            <Mini k="رسوم متخصمة قبل كده" v={p.previously_deducted} />
+            <Mini k="تحصيل متسجل قبل كده" v={p.previously_collected} />
+            <Mini k="تسوية" v={p.reconciliation_adjustment} />
+            <Mini k="إنت أكدت" v={p.received_amount} />
+            {p.received_amount == null ? (
+              <Mini k="الأثر المتوقع على الرصيد" v={amount + n(p.reconciliation_adjustment)} />
+            ) : (
+              <>
+                <Mini k="رسوم أخرى" v={p.other_charges} />
+                <Mini k="أثر على الرصيد" v={p.balance_impact} />
+                <Mini k="فرق" v={p.difference} bad={Math.abs(n(p.difference)) >= 0.5} />
+              </>
+            )}
+          </div>
+          {items.length ? (
+            <details>
+              <summary className="cursor-pointer select-none text-muted-foreground">
+                الشحنات اللي في التحويل ({items.length})
+              </summary>
+              <div className="mt-2 space-y-2">
+                {items.map((l) => (
+                  <ShipRow key={l.tracking_number} l={l} compact />
+                ))}
+              </div>
+            </details>
+          ) : null}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/** One shipment: order, customer, what Bosta collects, shipping fee, one status, delivery date. */
+function ShipRow({ l, compact }: { l: any; compact?: boolean }) {
+  const st = shipStatus(l);
+  const collects = n(l.scope === "in_transit" ? l.cod : l.cod_due);
   const bd = l.fee_breakdown ? Object.entries(l.fee_breakdown as Record<string, number>) : [];
   return (
     <div className={cn("rounded-lg border px-3 py-2", compact && "bg-muted/30")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          {l.order_number ?? "—"}
-          {l.customer_full_name ? (
-            <span className="font-normal text-muted-foreground">{l.customer_full_name}</span>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
+            {l.order_number ?? "—"}
+            {l.customer_full_name ? (
+              <span className="truncate font-normal text-muted-foreground">
+                {l.customer_full_name}
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+            <Chip tone={st.tone}>{st.t}</Chip>
+            <span>{l.terminal_date ? `اتسلمت ${l.terminal_date}` : "لسه ما اتسلمتش"}</span>
+          </div>
+        </div>
+        <div className="text-end text-xs">
+          <div className="text-sm font-semibold tabular-nums">
+            {collects ? egp(collects) : "مش هتحصّل حاجة"}
+          </div>
+          {collects ? <div className="text-[11px] text-muted-foreground">بوسطة تحصّل</div> : null}
+          <div className="mt-1 flex items-center justify-end gap-1 text-muted-foreground">
+            {l.fee == null ? (
+              "الشحن —"
+            ) : (
+              <>
+                <span className="tabular-nums">شحن {egp(n(l.fee))}</span>
+                {l.fee_final ? null : <Chip tone="warn">تقديري</Chip>}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <details className="mt-1 text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none">تفاصيل</summary>
+        <div className="mt-1 space-y-1 leading-relaxed">
+          <div>
+            رقم الشحنة{" "}
+            <a
+              className="underline"
+              href={trackingUrl(l.tracking_number)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {l.tracking_number}
+            </a>
+            {l.total_selling_price != null
+              ? ` · قيمة الأوردر ${egp(n(l.total_selling_price))}`
+              : ""}
+            {l.payment_gateway ? ` · ${payLabel(l.payment_gateway)}` : ""}
+            {l.expected_net != null ? ` · الصافي المتوقع ${egp(n(l.expected_net))}` : ""}
+          </div>
+          <div>
+            {l.settlement_status ? (SETTLE[l.settlement_status] ?? l.settlement_status) : ""}
+            {l.cashout_ref ? ` · تحويل ${l.cashout_ref}` : ""}
+            {l.received_date ? ` · اتأكد ${l.received_date}` : ""}
+            {l.receipt_difference != null && Math.abs(n(l.receipt_difference)) >= 0.5
+              ? ` · فرق التحويل ${egp(n(l.receipt_difference))}`
+              : ""}
+            {n(l.deducted_in_cash_earlier)
+              ? ` · شحن متخصم قبل كده ${egp(n(l.deducted_in_cash_earlier))}`
+              : ""}
+            {n(l.collected_in_cash_earlier)
+              ? ` · تحصيل متسجل قبل كده ${egp(n(l.collected_in_cash_earlier))}`
+              : ""}
+            {l.scope === "collected_earlier" ? " · التحصيل متسجل بالأرشيف" : ""}
+            {l.cod_differs_from_order
+              ? " · ⚠ تحصيل بوسطة غير قيمة الأوردر (جزء مدفوع مقدماً؟)"
+              : ""}
+          </div>
+          {bd.length ? (
+            <div className="text-[11px]">
+              تفصيل الرسوم: {bd.map(([k, v]) => `${FEE_LABEL[k] ?? k} ${v}`).join(" · ")}
+            </div>
           ) : null}
-          <Chip tone={st.tone}>{st.t}</Chip>
-          {l.scope === "collected_earlier" ? <Chip tone="warn">التحصيل متسجل بالأرشيف</Chip> : null}
         </div>
-        <div className="text-sm font-semibold tabular-nums">{egp(n(l.expected_net))}</div>
-      </div>
-      <div className="mt-1 text-xs text-muted-foreground">
-        <a
-          className="underline"
-          href={trackingUrl(l.tracking_number)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {l.tracking_number}
-        </a>
-        {l.terminal_date
-          ? ` · ${l.kind === "delivered" ? "اتسلم" : "انتهت"} ${l.terminal_date}`
-          : ""}
-        {l.total_selling_price != null ? ` · قيمة الأوردر ${egp(n(l.total_selling_price))}` : ""}
-        {` · تحصيل بوسطة ${egp(n(l.cod_due))} − رسوم ${egp(n(l.fee))}${l.fee_final ? "" : " (تقديري)"}`}
-        {l.cashout_ref ? ` · ${l.cashout_ref}` : ""}
-        {l.received_date ? ` · اتأكد ${l.received_date}` : ""}
-        {l.receipt_difference != null && Math.abs(n(l.receipt_difference)) >= 0.5
-          ? ` · فرق التحويل ${egp(n(l.receipt_difference))}`
-          : ""}
-        {n(l.deducted_in_cash_earlier)
-          ? ` · شحن متسجل قبل كده ${egp(n(l.deducted_in_cash_earlier))}`
-          : ""}
-        {n(l.collected_in_cash_earlier)
-          ? ` · تحصيل متسجل قبل كده ${egp(n(l.collected_in_cash_earlier))}`
-          : ""}
-        {l.cod_differs_from_order ? " · ⚠ تحصيل بوسطة غير قيمة الأوردر (جزء مدفوع مقدماً؟)" : ""}
-      </div>
-      {bd.length ? (
-        <div className="mt-1 text-[11px] text-muted-foreground">
-          {bd.map(([k, v]) => `${FEE_LABEL[k] ?? k} ${v}`).join(" · ")}
-        </div>
-      ) : null}
+      </details>
     </div>
   );
 }
@@ -1148,7 +1184,7 @@ function ConfirmDialog({
             </div>
           </div>
           <div className="space-y-1">
-            <Label>رسوم بيك أب بوسطة · Bosta Pickup Fees</Label>
+            <Label>رسوم بيك أب بوسطة</Label>
             <Input
               inputMode="decimal"
               value={pickup}
@@ -1198,8 +1234,8 @@ function ConfirmDialog({
 
           {P ? (
             <div className="space-y-1 rounded-lg border bg-muted/30 p-3">
-              <Row k="تحصيل أوردرات COD" v={egp(n(P.gross_cod))} />
-              <Row k="رسوم بوسطة على أوردرات COD" v={`− ${egp(n(P.fees_cod_orders))}`} />
+              <Row k="تحصيل الأوردرات اللي بوسطة حصّلتها" v={egp(n(P.gross_cod))} />
+              <Row k="رسوم بوسطة على الأوردرات دي" v={`− ${egp(n(P.fees_cod_orders))}`} />
               <Row
                 k="رسوم أوردرات تانية (بدون تحصيل/مرتجع)"
                 v={`− ${egp(n(P.fees_other_orders))}`}
@@ -1385,12 +1421,13 @@ function ReportDialog({
           <DialogTitle>أرقام إيصال بوسطة · {payout.reference}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-muted-foreground">
-          افتح بوسطة ← المحفظة ← التحويل ← «View Receipt» وانقل الأرقام. التحصيل والرسوم متعبيين من
+          افتح بوسطة ← المحفظة ← التحويل ← الإيصال وانقل الأرقام. أساميهم في الإيصال بالترتيب:
+          Transfer Amount، Collected Amount، Bosta Fees، Pickup Fees. التحصيل والرسوم متعبيين من
           الشحنات اللي عندنا — لو الإيصال مختلف عدّلهم.
         </p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="space-y-1">
-            <Label>Transfer Amount</Label>
+            <Label>المبلغ المحوّل</Label>
             <Input inputMode="decimal" value={f.amount} onChange={set("amount")} />
           </div>
           <div className="space-y-1">
@@ -1398,15 +1435,15 @@ function ReportDialog({
             <Input type="date" value={f.date} onChange={set("date")} />
           </div>
           <div className="space-y-1">
-            <Label>Collected Amount</Label>
+            <Label>إجمالي التحصيل</Label>
             <Input inputMode="decimal" value={f.collected} onChange={set("collected")} />
           </div>
           <div className="space-y-1">
-            <Label>Bosta Fees</Label>
+            <Label>رسوم بوسطة</Label>
             <Input inputMode="decimal" value={f.bosta_fees} onChange={set("bosta_fees")} />
           </div>
           <div className="space-y-1">
-            <Label>Pickup Fees</Label>
+            <Label>رسوم البيك أب</Label>
             <Input inputMode="decimal" value={f.pickup_fees} onChange={set("pickup_fees")} />
           </div>
           <div className="space-y-1">
@@ -1498,7 +1535,7 @@ function PickupDialog({
     <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>رسوم بيك أب بوسطة · Bosta Pickup Fees</DialogTitle>
+          <DialogTitle>رسوم بيك أب بوسطة</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-muted-foreground">
           سجّل بس رسوم اتخصمت فعلاً (البيك أب مش ثابت ومش بيتحسب بعدد الأوردرات). بتتسجل مصروف شحن
