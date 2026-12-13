@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX IF NOT EXISTS fin_cash_txn_kashier_day_key ON public.fin_cash_transactions (account_id, txn_date) WHERE category = 'kashier_settlement' AND status <> 'ignored';

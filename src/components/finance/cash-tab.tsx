@@ -2,7 +2,7 @@
 // Kashier · كاشير: payout schedule and holidays. Reconcile · المطابقة: bank import + matching.
 // Finance users only (RLS). Forms open in dialogs to keep the screens calm.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -60,10 +60,16 @@ const KINDS: Record<string, string> = {
   other: "أخرى",
 };
 
+const KASHIER_DUPLICATE = "التحويل ده متسجل قبل كده";
+
 async function run(p: PromiseLike<{ error: any }>, ok?: string) {
   const { error } = await p;
   if (error) {
-    toast.error(error.message);
+    toast.error(
+      error.code === "23505" && error.message?.includes("fin_cash_txn_kashier_day_key")
+        ? KASHIER_DUPLICATE
+        : error.message,
+    );
     return false;
   }
   if (ok) toast.success(ok);
@@ -354,35 +360,46 @@ function MovementDialog({
     order_number: "",
   };
   const [f, setF] = useState(blank);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const save = async () => {
-    let order_id = null;
-    if (f.order_number) {
-      const n = f.order_number.startsWith("#") ? f.order_number : `#${f.order_number}`;
-      const { data } = await db.from("orders").select("id").eq("order_number", n).maybeSingle();
-      if (!data) return toast.error("الأوردر مش موجود");
-      order_id = data.id;
-    }
-    const amt = Math.abs(Number(f.amount)) * (f.dir === "out" ? -1 : 1);
-    if (
-      await run(
-        db.from("fin_cash_transactions").insert({
-          account_id: f.account_id,
-          txn_date: f.txn_date,
-          amount: amt,
-          category: f.category,
-          description: f.description || null,
-          order_id,
-          status:
-            order_id || !["customer_collection", "courier_settlement", "other"].includes(f.category)
-              ? "matched"
-              : "unmatched",
-        }),
-        "اتسجلت",
-      )
-    ) {
-      setF(blank);
-      onSaved();
-      onClose();
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      let order_id = null;
+      if (f.order_number) {
+        const n = f.order_number.startsWith("#") ? f.order_number : `#${f.order_number}`;
+        const { data } = await db.from("orders").select("id").eq("order_number", n).maybeSingle();
+        if (!data) return toast.error("الأوردر مش موجود");
+        order_id = data.id;
+      }
+      const amt = Math.abs(Number(f.amount)) * (f.dir === "out" ? -1 : 1);
+      if (
+        await run(
+          db.from("fin_cash_transactions").insert({
+            account_id: f.account_id,
+            txn_date: f.txn_date,
+            amount: amt,
+            category: f.category,
+            description: f.description || null,
+            order_id,
+            status:
+              order_id ||
+              !["customer_collection", "courier_settlement", "other"].includes(f.category)
+                ? "matched"
+                : "unmatched",
+          }),
+          "اتسجلت",
+        )
+      ) {
+        setF(blank);
+        onSaved();
+        onClose();
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
   return (
@@ -475,7 +492,7 @@ function MovementDialog({
           <Button variant="outline" onClick={onClose}>
             إلغاء
           </Button>
-          <Button disabled={!f.account_id || !f.amount} onClick={save}>
+          <Button disabled={saving || !f.account_id || !f.amount} onClick={save}>
             حفظ
           </Button>
         </DialogFooter>
@@ -590,6 +607,19 @@ const KSTATUS: Record<string, { t: string; tone: "default" | "warn" | "bad" | "g
 
 export function KashierTab() {
   const refresh = useCash();
+  const [saving, setSaving] = useState<Set<string>>(() => new Set());
+  const savingRef = useRef(new Set<string>());
+  const saveRow = async (date: string, request: () => Promise<void>) => {
+    if (savingRef.current.has(date)) return;
+    savingRef.current.add(date);
+    setSaving(new Set(savingRef.current));
+    try {
+      await request();
+    } finally {
+      savingRef.current.delete(date);
+      setSaving(new Set(savingRef.current));
+    }
+  };
   const [hol, setHol] = useState({ date: "", name: "" });
   const kashier = useQuery({
     queryKey: ["cfo-cash", "kashier"],
@@ -665,18 +695,21 @@ export function KashierTab() {
                         size="sm"
                         variant="ghost"
                         className="h-7 text-xs"
-                        onClick={async () => {
-                          if (
-                            await run(
-                              db.from("fin_kashier_issues").upsert({
-                                payout_date: k.payout_date,
-                                note: "reported missing/delayed",
-                                resolved: false,
-                              }),
+                        disabled={saving.has(k.payout_date)}
+                        onClick={() =>
+                          saveRow(k.payout_date, async () => {
+                            if (
+                              await run(
+                                db.from("fin_kashier_issues").upsert({
+                                  payout_date: k.payout_date,
+                                  note: "reported missing/delayed",
+                                  resolved: false,
+                                }),
+                              )
                             )
-                          )
-                            refresh();
-                        }}
+                              refresh();
+                          })
+                        }
                       >
                         بلّغ ناقص
                       </Button>
@@ -686,37 +719,59 @@ export function KashierTab() {
                         size="sm"
                         variant="outline"
                         className="h-7 text-xs"
-                        onClick={async () => {
-                          const { data: acc } = await db
-                            .from("fin_accounts")
-                            .select("id")
-                            .eq("receives_collections", true)
-                            .eq("active", true)
-                            .maybeSingle();
-                          if (!acc) return toast.error("مفيش حساب كاش مستلم التحصيل");
-                          if (
-                            await run(
-                              db.from("fin_cash_transactions").insert({
-                                account_id: acc.id,
-                                txn_date: k.payout_date,
-                                amount: Number(k.expected_transfer),
-                                category: "kashier_settlement",
-                                description: `تحويل كاشير ${k.payout_date}`,
-                                counterparty: "Kashier",
-                                source: "manual",
-                                status: "matched",
-                              }),
-                              "اتسجل في الكاش",
-                            )
-                          ) {
-                            if (k.status === "reported_missing")
-                              await db
-                                .from("fin_kashier_issues")
-                                .update({ resolved: true })
-                                .eq("payout_date", k.payout_date);
-                            refresh();
-                          }
-                        }}
+                        disabled={saving.has(k.payout_date)}
+                        onClick={() =>
+                          saveRow(k.payout_date, async () => {
+                            const { data: acc } = await db
+                              .from("fin_accounts")
+                              .select("id")
+                              .eq("receives_collections", true)
+                              .eq("active", true)
+                              .maybeSingle();
+                            if (!acc) {
+                              toast.error("مفيش حساب كاش مستلم التحصيل");
+                              return;
+                            }
+                            const { data: existing, error } = await db
+                              .from("fin_cash_transactions")
+                              .select("id")
+                              .eq("category", "kashier_settlement")
+                              .eq("account_id", acc.id)
+                              .eq("txn_date", k.payout_date)
+                              .neq("status", "ignored")
+                              .limit(1);
+                            if (error) {
+                              toast.error(error.message);
+                              return;
+                            }
+                            if (existing?.length) {
+                              toast.error(KASHIER_DUPLICATE);
+                              return;
+                            }
+                            if (
+                              await run(
+                                db.from("fin_cash_transactions").insert({
+                                  account_id: acc.id,
+                                  txn_date: k.payout_date,
+                                  amount: Number(k.expected_transfer),
+                                  category: "kashier_settlement",
+                                  description: `تحويل كاشير ${k.payout_date}`,
+                                  counterparty: "Kashier",
+                                  source: "manual",
+                                  status: "matched",
+                                }),
+                                "اتسجل في الكاش",
+                              )
+                            ) {
+                              if (k.status === "reported_missing")
+                                await db
+                                  .from("fin_kashier_issues")
+                                  .update({ resolved: true })
+                                  .eq("payout_date", k.payout_date);
+                              refresh();
+                            }
+                          })
+                        }
                       >
                         وصلت للكاش
                       </Button>
