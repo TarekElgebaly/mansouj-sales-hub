@@ -230,7 +230,14 @@ export type Database = {
           list_seen_at: string | null
           match_note: string | null
           match_status: string
+          online_amount: number | null
+          online_paid: boolean | null
           order_id: string | null
+          paid_direct_at: string | null
+          paid_direct_by: string | null
+          paid_direct_by_name: string | null
+          payment_method: string | null
+          payment_status: string | null
           shipment_id: string | null
           state: number | null
           terminal_at: string | null
@@ -256,7 +263,14 @@ export type Database = {
           list_seen_at?: string | null
           match_note?: string | null
           match_status?: string
+          online_amount?: number | null
+          online_paid?: boolean | null
           order_id?: string | null
+          paid_direct_at?: string | null
+          paid_direct_by?: string | null
+          paid_direct_by_name?: string | null
+          payment_method?: string | null
+          payment_status?: string | null
           shipment_id?: string | null
           state?: number | null
           terminal_at?: string | null
@@ -281,7 +295,14 @@ export type Database = {
           list_seen_at?: string | null
           match_note?: string | null
           match_status?: string
+          online_amount?: number | null
+          online_paid?: boolean | null
           order_id?: string | null
+          paid_direct_at?: string | null
+          paid_direct_by?: string | null
+          paid_direct_by_name?: string | null
+          payment_method?: string | null
+          payment_status?: string | null
           shipment_id?: string | null
           state?: number | null
           terminal_at?: string | null
@@ -4996,6 +5017,7 @@ export type Database = {
     Views: {
       bosta_collection_lines: {
         Row: {
+          bosta_cod: number | null
           bosta_delivery_id: string | null
           cashout_amount: number | null
           cashout_date: string | null
@@ -5014,6 +5036,7 @@ export type Database = {
           detail_checked_at: string | null
           exception_code: number | null
           expected_net: number | null
+          expected_source: string | null
           expense_status: string | null
           fee: number | null
           fee_breakdown: Json | null
@@ -5023,10 +5046,16 @@ export type Database = {
           kind: string | null
           match_note: string | null
           match_status: string | null
+          needs_cod_review: boolean | null
+          online_amount: number | null
+          online_paid: boolean | null
           order_id: string | null
           order_number: string | null
           order_status: string | null
+          paid_direct_at: string | null
           payment_gateway: string | null
+          payment_method: string | null
+          payment_status: string | null
           receipt_difference: number | null
           receipt_id: string | null
           received_amount: number | null
@@ -5127,6 +5156,7 @@ export type Database = {
       }
       bosta_line_core: {
         Row: {
+          bosta_cod: number | null
           bosta_delivery_id: string | null
           cashout_amount: number | null
           cashout_date: string | null
@@ -5142,6 +5172,7 @@ export type Database = {
           detail_checked_at: string | null
           exception_code: number | null
           expected_net: number | null
+          expected_source: string | null
           fee: number | null
           fee_breakdown: Json | null
           fee_final: boolean | null
@@ -5150,10 +5181,16 @@ export type Database = {
           kind: string | null
           match_note: string | null
           match_status: string | null
+          needs_cod_review: boolean | null
+          online_amount: number | null
+          online_paid: boolean | null
           order_id: string | null
           order_number: string | null
           order_status: string | null
+          paid_direct_at: string | null
           payment_gateway: string | null
+          payment_method: string | null
+          payment_status: string | null
           scope: string | null
           scope_at_close: string | null
           shipment_id: string | null
@@ -5247,6 +5284,7 @@ export type Database = {
           reference: string | null
           report_consistent: boolean | null
           report_fetched_at: string | null
+          report_parts: Json | null
           report_shipments_complete: boolean | null
           report_source: string | null
           reported_amount: number | null
@@ -6040,6 +6078,10 @@ export type Database = {
         Returns: Json
       }
       bosta_confirm_receipt: { Args: { p: Json }; Returns: Json }
+      bosta_mark_paid_direct: {
+        Args: { p_note?: string; p_tracking: string }
+        Returns: Json
+      }
       bosta_mark_result: {
         Args: {
           p_delivery_id: string

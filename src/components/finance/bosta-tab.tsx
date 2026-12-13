@@ -24,7 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { BOSTA_STATES } from "@/lib/bosta";
+import { BOSTA_STATES, receiptUnknownParts } from "@/lib/bosta";
 import { Chip, Empty, Section } from "./fin-ui";
 import { usePeriod } from "./period-filter";
 
@@ -252,6 +252,10 @@ export function BostaTab() {
   const P = S?.period;
   const all = (lines.data ?? []) as any[];
   const unmatched = all.filter((l) => l.scope === "unmatched");
+  // Bosta reports COD 0 although the shipment was sent with a COD, and shows no online payment
+  const codReview = all.filter(
+    (l) => l.needs_cod_review && l.scope === "workflow" && !l.receipt_id,
+  );
   const byTab: Record<ShipTab, any[]> = {
     transit: all.filter((l) => l.scope === "in_transit"),
     awaiting: all.filter((l) => l.scope === "workflow" && l.category === "cod" && !l.receipt_id),
@@ -423,7 +427,7 @@ export function BostaTab() {
 
       {/* 3 · needs you */}
       <Section title="محتاج منك">
-        {!unmatched.length && !pendingPayouts.length ? (
+        {!unmatched.length && !pendingPayouts.length && !codReview.length ? (
           <p className="text-sm text-muted-foreground">مفيش حاجة مستنياك</p>
         ) : (
           <div className="space-y-3">
@@ -436,6 +440,18 @@ export function BostaTab() {
                 <div className="divide-y rounded-xl border">
                   {unmatched.map((l) => (
                     <UnmatchedRow key={l.tracking_number} line={l} onDone={refresh} />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {codReview.length ? (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">
+                  أوردرات بوسطة مسجلة تحصيلها صفر — لسه محسوبة إن بوسطة مديونة بيها لحد ما تراجعها
+                </p>
+                <div className="divide-y rounded-xl border">
+                  {codReview.map((l) => (
+                    <CodReviewRow key={l.tracking_number} line={l} onDone={refresh} />
                   ))}
                 </div>
               </div>
@@ -629,6 +645,10 @@ export function BostaTab() {
             (أو 200 تقديري لحد ما بوسطة تأكد، وبعدها الفرق بس).
           </p>
           <p>
+            • مدفوع أونلاين لبوسطة: العميل دفع لبوسطة بالكارت/أونلاين، فبوسطة بتسجل التحصيل صفر
+            لكنها لسه مديونة بالمبلغ. بيتحسب زي "بوسطة بتحصّل" بالظبط لحد ما ييجي في تحويل.
+          </p>
+          <p>
             • بوسطة بتحصّل: بعد التسليم يبقى مستحق على بوسطة. الأرشفة ما بتدخلش كاش — الكاش بيزيد
             لما تأكد استلام التحويل. أي جزء اتدفع مقدماً بيتحصل بالأرشيف عادي ومش بيتكرر.
           </p>
@@ -773,6 +793,10 @@ function TransferRow({
   const amount = n(hasReport ? p.reported_amount : p.expected_after_charges);
   const canConfirm = p.status === "pending" && !p.unmatched_lines;
   const orders = n(p.lines) || items.length || n(p.cod_orders);
+  const unknownParts =
+    p.report_consistent === false && p.received_amount == null && p.status !== "closed_baseline"
+      ? receiptUnknownParts(p.report_parts)
+      : [];
   return (
     <div className="space-y-2 px-3 py-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -788,6 +812,13 @@ function TransferRow({
           </div>
         </div>
       </div>
+      {unknownParts.length ? (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          إيصال بوسطة للتحويل ده فيه بند مش معروف عندنا (
+          {unknownParts.map((u) => `${u.category}: ${egp(u.amount)}`).join(" · ")}) وأرقامه مش
+          مقفولة. ما حسبناهوش خصم ولا إضافة — راجعه مع بوسطة قبل ما تأكد.
+        </p>
+      ) : null}
       {canConfirm || (p.status === "pending" && !hasReport) ? (
         <div className="flex flex-wrap gap-2">
           {canConfirm ? (
@@ -891,6 +922,7 @@ function ShipRow({ l, compact }: { l: any; compact?: boolean }) {
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             <Chip tone={st.tone}>{st.t}</Chip>
+            {l.expected_source === "online" ? <Chip>مدفوع أونلاين لبوسطة</Chip> : null}
             <span>{l.terminal_date ? `اتسلمت ${l.terminal_date}` : "لسه ما اتسلمتش"}</span>
           </div>
         </div>
@@ -955,6 +987,60 @@ function ShipRow({ l, compact }: { l: any; compact?: boolean }) {
           ) : null}
         </div>
       </details>
+    </div>
+  );
+}
+
+/** Bosta shows COD 0 for a shipment sent with a COD, with no online payment: the owner decides. */
+function CodReviewRow({ line, onDone }: { line: any; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <div className="min-w-0 text-sm">
+        بوسطة مسجلة تحصيل أوردر {line.order_number} صفر، وكان عليه {egp(n(line.cod_due))}. راجعه مع
+        بوسطة.
+        <div className="text-xs text-muted-foreground">
+          شحنة{" "}
+          <a
+            className="underline"
+            href={trackingUrl(line.tracking_number)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {line.tracking_number}
+          </a>
+          {line.terminal_date ? ` · اتسلمت ${line.terminal_date}` : ""}
+        </div>
+      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 text-xs"
+        disabled={busy}
+        onClick={async () => {
+          if (
+            !window.confirm(
+              `متأكد إن ${egp(n(line.cod_due))} بتاعة أوردر ${line.order_number} اتدفعت لك مباشرة؟ بوسطة مش هتبقى مديونة بيها.`,
+            )
+          )
+            return;
+          setBusy(true);
+          try {
+            const { error } = await db.rpc("bosta_mark_paid_direct", {
+              p_tracking: line.tracking_number,
+            });
+            if (error) throw new Error(error.message);
+            toast.success("اتسجلت إنها اتدفعت لك مباشرة");
+            onDone();
+          } catch (e) {
+            toast.error((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        اتدفعت لي مباشرة
+      </Button>
     </div>
   );
 }

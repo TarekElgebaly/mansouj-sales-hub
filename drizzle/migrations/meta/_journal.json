@@ -253,6 +253,13 @@
       "when": 1797188505542,
       "tag": "0035_kashier_transfer_day_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797197473979,
+      "tag": "0036_bosta_online_paid",
+      "breakpoints": true
     }
   ]
 }

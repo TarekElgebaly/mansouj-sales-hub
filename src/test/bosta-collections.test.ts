@@ -200,3 +200,105 @@ describe("Bosta transfer receipt", () => {
     expect(r?.consistent).toBe(false);
   });
 });
+
+import { bostaExpected, paymentInfo } from "@/lib/bosta";
+describe("Bosta: who owes the money for a delivered shipment", () => {
+  // shape seen on 8116119090 (#6324): Bosta zeroes the COD and reports the online payment apart
+  const onlineDetail = {
+    state: { code: 45 },
+    cod: 0,
+    paymentInfo: { amount: 10600, method: "flash", capturedStatus: "SUCCEEDED", provider: "Flash" },
+    wallet: { cashCycle: { cod: 0, bosta_fees: 160.74, deposited_amt: -160.74 } },
+  };
+  it("reads the online payment Bosta reports", () => {
+    expect(paymentInfo(onlineDetail)).toEqual({
+      payment_method: "flash",
+      payment_status: "SUCCEEDED",
+      online_paid: true,
+      online_amount: 10600,
+    });
+    expect(paymentInfo({ paymentMethod: "COD" })).toMatchObject({
+      payment_method: "COD",
+      online_paid: false,
+      online_amount: null,
+    });
+    // a payment link that was never captured is not an online payment
+    expect(
+      paymentInfo({ paymentInfo: { amount: 500, method: "flash", capturedStatus: "FAILED" } }),
+    ).toMatchObject({ online_paid: false, online_amount: null });
+    expect(paymentInfo({ paymentMethod: "CCOD" }).online_paid).toBe(true);
+    expect(paymentInfo({})).toMatchObject({ payment_method: null, online_paid: false });
+  });
+  it("online-paid delivered → owed by Bosta, no review", () => {
+    const p = paymentInfo(onlineDetail);
+    const r = bostaExpected({
+      delivered: true,
+      bostaCod: walletInfo(onlineDetail).cod,
+      sentCod: 10600,
+      onlinePaid: p.online_paid,
+      onlineAmount: p.online_amount,
+    });
+    expect(r).toEqual({ expected: 10600, source: "online", needsReview: false, category: "cod" });
+    // amount unknown → the COD the shipment was sent with
+    expect(
+      bostaExpected({ delivered: true, bostaCod: 0, sentCod: 3400, onlinePaid: true }),
+    ).toMatchObject({ expected: 3400, source: "online", needsReview: false, category: "cod" });
+  });
+  it("COD zeroed by Bosta without online info → owed + needs review", () => {
+    for (const onlinePaid of [false, null, undefined])
+      expect(bostaExpected({ delivered: true, bostaCod: 0, sentCod: 3400, onlinePaid })).toEqual({
+        expected: 3400,
+        source: "sent_cod",
+        needsReview: true,
+        category: "cod",
+      });
+  });
+  it("owner said it was paid directly → zero_cod, no review", () => {
+    expect(
+      bostaExpected({ delivered: true, bostaCod: 0, sentCod: 3400, paidDirect: true }),
+    ).toEqual({ expected: 0, source: "paid_direct", needsReview: false, category: "zero_cod" });
+  });
+  it("prepaid shipment sent with COD 0 → zero_cod as today", () => {
+    expect(bostaExpected({ delivered: true, bostaCod: 0, sentCod: 0 })).toEqual({
+      expected: 0,
+      source: "bosta",
+      needsReview: false,
+      category: "zero_cod",
+    });
+    // even if Bosta labels it with a non-cash method, nothing is owed
+    expect(
+      bostaExpected({ delivered: true, bostaCod: 0, sentCod: 0, onlinePaid: true }),
+    ).toMatchObject({ expected: 0, category: "zero_cod", needsReview: false });
+  });
+  it("normal COD and undelivered shipments are unchanged", () => {
+    expect(bostaExpected({ delivered: true, bostaCod: 5695, sentCod: 5695 })).toMatchObject({
+      expected: 5695,
+      source: "bosta",
+      category: "cod",
+      needsReview: false,
+    });
+    expect(bostaExpected({ delivered: false, bostaCod: 0, sentCod: 3400 })).toMatchObject({
+      expected: 0,
+      needsReview: false,
+      category: null,
+    });
+  });
+});
+
+describe("Bosta transfer receipt: unknown categories", () => {
+  it("an unknown category is neither a deduction nor a credit; the receipt is flagged", () => {
+    const r = parseTransferReceipt({
+      data: {
+        transaction_id: "X1",
+        amount: 13697.9,
+        receiptData: {
+          bosta_fees_cycle: { amount: 302.1 },
+          online_payments_cycle: { amount: 14000, number_of_orders: 2 },
+        },
+      },
+    });
+    expect(r?.unknown).toEqual([{ category: "online_payments_cycle", amount: 14000 }]);
+    expect(r?.other_charges).toBe(0);
+    expect(r?.consistent).toBe(false);
+  });
+});

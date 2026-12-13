@@ -217,6 +217,10 @@ const SAFE_STRING_PATHS = new Set([
   "state.value",
   "maskedState",
   "paymentMethod",
+  "paymentInfo.method",
+  "paymentInfo.paymentType",
+  "paymentInfo.provider",
+  "paymentInfo.capturedStatus",
   "creationSrc",
   "wallet.cashCycle.size",
   "wallet.cashCycle.deposited_at",
@@ -350,6 +354,79 @@ export function walletInfo(d: any) {
   };
 }
 
+const CASH_METHODS = new Set(["cod", "cash", "cashondelivery"]);
+
+/**
+ * How the customer paid, as Bosta's delivery details report it. Fields seen in the data (2026-12-13):
+ * `paymentMethod` ("COD" on normal deliveries) and, for a customer who paid Bosta online,
+ * `paymentInfo.{method, capturedStatus, amount}` (method "flash", capturedStatus "SUCCEEDED") with
+ * cod / wallet.cashCycle.cod = 0. Online-paid = a captured payment, or (no status given) a method
+ * that is not COD/cash. The amount is kept only when Bosta gives one; never guessed.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function paymentInfo(d: any) {
+  const str = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  const pi = d?.paymentInfo ?? null;
+  const method = str(d?.paymentMethod) ?? str(pi?.method);
+  const status = str(pi?.capturedStatus);
+  const online = status
+    ? status.toUpperCase() === "SUCCEEDED"
+    : !!method && !CASH_METHODS.has(method.toLowerCase().replace(/[^a-z]/g, ""));
+  const amount = toNum(pi?.amount);
+  return {
+    payment_method: method,
+    payment_status: status,
+    online_paid: online,
+    online_amount: online && amount != null && amount > 0 ? amount : null,
+  };
+}
+
+/**
+ * What Bosta owes (gross) for a shipment, and whether the owner must review it. The database view
+ * bosta_line_core applies the same rule (keep both in step):
+ *  - not delivered, Bosta reports a COD, or the owner said "paid to me directly" → Bosta's COD;
+ *  - Bosta COD 0 and paid online → the online amount, else the COD the shipment was sent with;
+ *  - Bosta COD 0, no online payment, but sent with a COD → that COD, flagged for review.
+ * Nothing owed → zero_cod (paid directly to Mansouj), as before.
+ */
+export function bostaExpected(i: {
+  delivered: boolean;
+  bostaCod: number | null;
+  sentCod: number | null;
+  onlinePaid?: boolean | null;
+  onlineAmount?: number | null;
+  paidDirect?: boolean;
+}): {
+  expected: number;
+  source: "bosta" | "online" | "sent_cod" | "paid_direct";
+  needsReview: boolean;
+  category: "cod" | "zero_cod" | null;
+} {
+  const cod = Number(i.bostaCod ?? 0);
+  const sent = Number(i.sentCod ?? 0);
+  let expected = cod;
+  let source: "bosta" | "online" | "sent_cod" | "paid_direct" = i.paidDirect
+    ? "paid_direct"
+    : "bosta";
+  let needsReview = false;
+  if (i.delivered && !i.paidDirect && !(cod > 0)) {
+    if (i.onlinePaid) {
+      expected = Number(i.onlineAmount ?? 0) > 0 ? Number(i.onlineAmount) : sent;
+      if (expected > 0) source = "online";
+    } else if (sent > 0) {
+      expected = sent;
+      source = "sent_cod";
+      needsReview = true;
+    }
+  }
+  return {
+    expected,
+    source,
+    needsReview,
+    category: i.delivered ? (expected > 0 ? "cod" : "zero_cod") : null,
+  };
+}
+
 export type MatchOrder = {
   id: string;
   order_number: string;
@@ -433,7 +510,7 @@ export function pickBySkus(
 }
 
 // ---------------------------------------------------------------- transfer receipts
-/** Receipt categories that ADD to the transfer (everything else Bosta lists is a deduction). */
+/** Receipt categories that ADD to the transfer. */
 const RECEIPT_CREDITS = new Set([
   "cash_collection_cycle",
   "compensation",
@@ -441,6 +518,17 @@ const RECEIPT_CREDITS = new Set([
   "packing_materials_refunded",
   "borrow",
 ]);
+/** Receipt categories verified as deductions. Any other category is UNKNOWN: never assumed either way. */
+const RECEIPT_DEDUCTIONS = new Set(["bosta_fees_cycle", "pickup_fees"]);
+
+/** Categories on a stored receipt (`bosta_payouts.parts`) that we have never seen: shown to the owner. */
+export function receiptUnknownParts(
+  parts: Record<string, { amount?: number | null }> | null | undefined,
+): Array<{ category: string; amount: number }> {
+  return Object.entries(parts ?? {})
+    .filter(([k]) => !RECEIPT_CREDITS.has(k) && !RECEIPT_DEDUCTIONS.has(k))
+    .map(([k, v]) => ({ category: k, amount: Number(v?.amount ?? 0) }));
+}
 
 /**
  * Bosta's transfer (cash-out) receipt → the figures we need, nothing else (no bank account,
@@ -464,8 +552,11 @@ export function parseTransferReceipt(json: any) {
   }
   const get = (k: string) => parts[k]?.amount ?? 0;
   const otherCharges = Object.entries(parts)
-    .filter(([k]) => !RECEIPT_CREDITS.has(k) && k !== "bosta_fees_cycle")
+    .filter(([k]) => RECEIPT_DEDUCTIONS.has(k) && k !== "bosta_fees_cycle")
     .reduce((s, [, v]) => s + v.amount, 0);
+  // e.g. money a customer paid Bosta online may come under a category we have not seen: it is
+  // neither added nor deducted here, so the receipt stops adding up and the owner is asked.
+  const unknown = receiptUnknownParts(parts);
   const otherCredits = Object.entries(parts)
     .filter(([k]) => RECEIPT_CREDITS.has(k) && k !== "cash_collection_cycle")
     .reduce((s, [, v]) => s + v.amount, 0);
@@ -484,6 +575,7 @@ export function parseTransferReceipt(json: any) {
     other_charges: Math.round((otherCharges - get("pickup_fees")) * 100) / 100,
     other_credits: Math.round(otherCredits * 100) / 100,
     parts,
+    unknown,
     // the receipt must add up; if Bosta's own lines don't explain the amount we say so
     consistent: Math.abs(computed - amount) < 0.01,
   };

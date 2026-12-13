@@ -16,6 +16,7 @@ import {
   pickBySkus,
   terminalAt,
   walletInfo,
+  paymentInfo,
   type MatchOrder,
   payloadProblems,
   type BostaLocation,
@@ -797,6 +798,7 @@ export async function runBostaCollectionsSync(db: any) {
     const patch: Record<string, unknown> = {
       ...basicRow({ ...d, trackingNumber: row.tracking_number }),
       ...walletInfo(d),
+      ...paymentInfo(d),
       detail_checked_at: new Date().toISOString(),
     };
     const notPicked = patch.state == null || [10, 11, 20].includes(patch.state as number);
@@ -982,6 +984,7 @@ export async function linkDeliveryToOrder(
     {
       ...basicRow({ ...d, trackingNumber: trk }),
       ...w,
+      ...paymentInfo(d),
       order_id: order.id,
       shipment_id: shipmentId,
       match_status: "linked",
