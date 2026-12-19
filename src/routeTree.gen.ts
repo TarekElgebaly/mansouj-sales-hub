@@ -17,6 +17,7 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedOrdersRouteImport } from './routes/_authenticated/orders'
 import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
 import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
+import { Route as AuthenticatedGrowthRouteImport } from './routes/_authenticated/growth'
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCustomersRouteImport } from './routes/_authenticated/customers'
@@ -46,6 +47,7 @@ import { Route as ApiOrdersExternalOrderIntakeStatusRouteImport } from './routes
 import { Route as ApiOrdersExternalOrderIntakeRouteImport } from './routes/api/orders/external-order-intake'
 import { Route as ApiOrdersApplyPendingIntakeRouteImport } from './routes/api/orders/apply-pending-intake'
 import { Route as ApiInventoryRefreshFromOrderEventRouteImport } from './routes/api/inventory/refresh-from-order-event'
+import { Route as ApiGrowthSyncRouteImport } from './routes/api/growth/sync'
 import { Route as ApiFinanceUnlockRouteImport } from './routes/api/finance/unlock'
 import { Route as ApiCfoReceiptPushRouteImport } from './routes/api/cfo/receipt-push'
 import { Route as ApiCfoInvoiceFileRouteImport } from './routes/api/cfo/invoice-file'
@@ -101,6 +103,11 @@ const AuthenticatedInventoryRoute = AuthenticatedInventoryRouteImport.update({
 const AuthenticatedImportRoute = AuthenticatedImportRouteImport.update({
   id: '/import',
   path: '/import',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedGrowthRoute = AuthenticatedGrowthRouteImport.update({
+  id: '/growth',
+  path: '/growth',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedFinanceRoute = AuthenticatedFinanceRouteImport.update({
@@ -266,6 +273,11 @@ const ApiInventoryRefreshFromOrderEventRoute =
     path: '/api/inventory/refresh-from-order-event',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiGrowthSyncRoute = ApiGrowthSyncRouteImport.update({
+  id: '/api/growth/sync',
+  path: '/api/growth/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFinanceUnlockRoute = ApiFinanceUnlockRouteImport.update({
   id: '/api/finance/unlock',
   path: '/api/finance/unlock',
@@ -368,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/customers': typeof AuthenticatedCustomersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/finance': typeof AuthenticatedFinanceRoute
+  '/growth': typeof AuthenticatedGrowthRoute
   '/import': typeof AuthenticatedImportRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/orders': typeof AuthenticatedOrdersRoute
@@ -382,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
   '/api/cfo/receipt-push': typeof ApiCfoReceiptPushRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
+  '/api/growth/sync': typeof ApiGrowthSyncRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
   '/api/orders/apply-pending-intake': typeof ApiOrdersApplyPendingIntakeRoute
   '/api/orders/external-order-intake': typeof ApiOrdersExternalOrderIntakeRoute
@@ -423,6 +437,7 @@ export interface FileRoutesByTo {
   '/customers': typeof AuthenticatedCustomersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/finance': typeof AuthenticatedFinanceRoute
+  '/growth': typeof AuthenticatedGrowthRoute
   '/import': typeof AuthenticatedImportRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/orders': typeof AuthenticatedOrdersRoute
@@ -437,6 +452,7 @@ export interface FileRoutesByTo {
   '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
   '/api/cfo/receipt-push': typeof ApiCfoReceiptPushRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
+  '/api/growth/sync': typeof ApiGrowthSyncRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
   '/api/orders/apply-pending-intake': typeof ApiOrdersApplyPendingIntakeRoute
   '/api/orders/external-order-intake': typeof ApiOrdersExternalOrderIntakeRoute
@@ -480,6 +496,7 @@ export interface FileRoutesById {
   '/_authenticated/customers': typeof AuthenticatedCustomersRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
+  '/_authenticated/growth': typeof AuthenticatedGrowthRoute
   '/_authenticated/import': typeof AuthenticatedImportRoute
   '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/orders': typeof AuthenticatedOrdersRoute
@@ -494,6 +511,7 @@ export interface FileRoutesById {
   '/api/cfo/invoice-file': typeof ApiCfoInvoiceFileRoute
   '/api/cfo/receipt-push': typeof ApiCfoReceiptPushRoute
   '/api/finance/unlock': typeof ApiFinanceUnlockRoute
+  '/api/growth/sync': typeof ApiGrowthSyncRoute
   '/api/inventory/refresh-from-order-event': typeof ApiInventoryRefreshFromOrderEventRoute
   '/api/orders/apply-pending-intake': typeof ApiOrdersApplyPendingIntakeRoute
   '/api/orders/external-order-intake': typeof ApiOrdersExternalOrderIntakeRoute
@@ -537,6 +555,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/dashboard'
     | '/finance'
+    | '/growth'
     | '/import'
     | '/inventory'
     | '/orders'
@@ -551,6 +570,7 @@ export interface FileRouteTypes {
     | '/api/cfo/invoice-file'
     | '/api/cfo/receipt-push'
     | '/api/finance/unlock'
+    | '/api/growth/sync'
     | '/api/inventory/refresh-from-order-event'
     | '/api/orders/apply-pending-intake'
     | '/api/orders/external-order-intake'
@@ -592,6 +612,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/dashboard'
     | '/finance'
+    | '/growth'
     | '/import'
     | '/inventory'
     | '/orders'
@@ -606,6 +627,7 @@ export interface FileRouteTypes {
     | '/api/cfo/invoice-file'
     | '/api/cfo/receipt-push'
     | '/api/finance/unlock'
+    | '/api/growth/sync'
     | '/api/inventory/refresh-from-order-event'
     | '/api/orders/apply-pending-intake'
     | '/api/orders/external-order-intake'
@@ -648,6 +670,7 @@ export interface FileRouteTypes {
     | '/_authenticated/customers'
     | '/_authenticated/dashboard'
     | '/_authenticated/finance'
+    | '/_authenticated/growth'
     | '/_authenticated/import'
     | '/_authenticated/inventory'
     | '/_authenticated/orders'
@@ -662,6 +685,7 @@ export interface FileRouteTypes {
     | '/api/cfo/invoice-file'
     | '/api/cfo/receipt-push'
     | '/api/finance/unlock'
+    | '/api/growth/sync'
     | '/api/inventory/refresh-from-order-event'
     | '/api/orders/apply-pending-intake'
     | '/api/orders/external-order-intake'
@@ -709,6 +733,7 @@ export interface RootRouteChildren {
   ApiCfoInvoiceFileRoute: typeof ApiCfoInvoiceFileRoute
   ApiCfoReceiptPushRoute: typeof ApiCfoReceiptPushRoute
   ApiFinanceUnlockRoute: typeof ApiFinanceUnlockRoute
+  ApiGrowthSyncRoute: typeof ApiGrowthSyncRoute
   ApiInventoryRefreshFromOrderEventRoute: typeof ApiInventoryRefreshFromOrderEventRoute
   ApiOrdersApplyPendingIntakeRoute: typeof ApiOrdersApplyPendingIntakeRoute
   ApiOrdersExternalOrderIntakeRoute: typeof ApiOrdersExternalOrderIntakeRoute
@@ -799,6 +824,13 @@ declare module '@tanstack/react-router' {
       path: '/import'
       fullPath: '/import'
       preLoaderRoute: typeof AuthenticatedImportRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/growth': {
+      id: '/_authenticated/growth'
+      path: '/growth'
+      fullPath: '/growth'
+      preLoaderRoute: typeof AuthenticatedGrowthRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/finance': {
@@ -1004,6 +1036,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInventoryRefreshFromOrderEventRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/growth/sync': {
+      id: '/api/growth/sync'
+      path: '/api/growth/sync'
+      fullPath: '/api/growth/sync'
+      preLoaderRoute: typeof ApiGrowthSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/finance/unlock': {
       id: '/api/finance/unlock'
       path: '/api/finance/unlock'
@@ -1132,6 +1171,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCustomersRoute: typeof AuthenticatedCustomersRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
+  AuthenticatedGrowthRoute: typeof AuthenticatedGrowthRoute
   AuthenticatedImportRoute: typeof AuthenticatedImportRoute
   AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedOrdersRoute: typeof AuthenticatedOrdersRoute
@@ -1145,6 +1185,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCustomersRoute: AuthenticatedCustomersRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
+  AuthenticatedGrowthRoute: AuthenticatedGrowthRoute,
   AuthenticatedImportRoute: AuthenticatedImportRoute,
   AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedOrdersRoute: AuthenticatedOrdersRoute,
@@ -1168,6 +1209,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCfoInvoiceFileRoute: ApiCfoInvoiceFileRoute,
   ApiCfoReceiptPushRoute: ApiCfoReceiptPushRoute,
   ApiFinanceUnlockRoute: ApiFinanceUnlockRoute,
+  ApiGrowthSyncRoute: ApiGrowthSyncRoute,
   ApiInventoryRefreshFromOrderEventRoute:
     ApiInventoryRefreshFromOrderEventRoute,
   ApiOrdersApplyPendingIntakeRoute: ApiOrdersApplyPendingIntakeRoute,

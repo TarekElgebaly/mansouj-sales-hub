@@ -6,6 +6,7 @@ import {
   runBostaSyncStep,
   runBostaCollectionsStep,
   runScheduledIncrementalSync,
+  runCustomerGrowthStep,
 } from "./run-incremental-sync";
 
 export const shopifyOrderSync = createWorkflow({
@@ -65,6 +66,17 @@ Never fails the order sync.`,
 - Links a delivery to an order only when certain (order number, or exactly one order with the customer's phone in the 21 days before); otherwise it is listed as unmatched for the team.
 - Deliveries finished before 2026-12-09 are left to the previous workflow.
 - Never changes order status, archive, collections or cash: Bosta money enters cash only when the owner confirms the receipt in AI CFO → Cash → Bosta.
+Never fails the order sync.`,
+    },
+  });
+  await ctx.step("customer-growth", () => runCustomerGrowthStep(), {
+    timeout: 240000,
+    meta: {
+      title: "Customer Growth history & metrics",
+      description: `Reads orders Shopify changed since the last checkpoint into the slim customer-history copy (ids, contact, totals, items) and rebuilds customer retention metrics.
+- Read-only: never changes orders, statuses, costs, collections, cash or anything in Shopify.
+- The first runs walk the full Shopify history in time-boxed pieces and continue where they stopped.
+- Sends no customer messages.
 Never fails the order sync.`,
     },
   });

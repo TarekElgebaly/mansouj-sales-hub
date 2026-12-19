@@ -1,13 +1,33 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-  LayoutDashboard, ShoppingBag, Users, Package, MapPin, Sparkles,
-  RefreshCw, FileUp, Settings as SettingsIcon, LogOut,
+  LayoutDashboard,
+  ShoppingBag,
+  Users,
+  Package,
+  MapPin,
+  Sparkles,
+  RefreshCw,
+  FileUp,
+  Settings as SettingsIcon,
+  LogOut,
+  HeartHandshake,
 } from "lucide-react";
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
-  SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
-  useSidebar } from "@/components/ui/sidebar";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { lockFinanceSession } from "@/hooks/use-finance-lock";
+import { GROWTH_TABS } from "@/components/growth/tabs";
 
 const items = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
@@ -28,12 +48,18 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const path = useRouterState({ select: (r) => r.location.pathname });
+  const growthTab = useRouterState({
+    select: (r) => (r.location.search as { tab?: string }).tab ?? "overview",
+  });
+  const inGrowth = path.startsWith("/growth");
 
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-2 py-3">
-          <div className="h-8 w-8 rounded-md bg-primary text-primary-foreground grid place-items-center font-bold">M</div>
+          <div className="h-8 w-8 rounded-md bg-primary text-primary-foreground grid place-items-center font-bold">
+            M
+          </div>
           {!collapsed && (
             <div className="flex flex-col leading-tight">
               <span className="font-semibold text-sm">Mansouj</span>
@@ -50,7 +76,32 @@ export function AppSidebar() {
               {items.map((it) => (
                 <SidebarMenuItem key={it.url}>
                   <SidebarMenuButton asChild isActive={path.startsWith(it.url)}>
-                    <Link to={it.url}><it.icon className="h-4 w-4" />{!collapsed && <span>{it.title}</span>}</Link>
+                    <Link to={it.url}>
+                      <it.icon className="h-4 w-4" />
+                      {!collapsed && <span>{it.title}</span>}
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>Customer Growth · العملاء والاحتفاظ</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {(collapsed || !inGrowth ? GROWTH_TABS.slice(0, 1) : GROWTH_TABS).map((g, i) => (
+                <SidebarMenuItem key={g.id}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={inGrowth && (growthTab === g.id || (!inGrowth && i === 0))}
+                  >
+                    <Link to="/growth" search={{ tab: g.id }}>
+                      {i === 0 ? <HeartHandshake className="h-4 w-4" /> : <span className="w-4" />}
+                      {!collapsed && (
+                        <span>{i === 0 && !inGrowth ? "Customer Growth & Retention" : g.en}</span>
+                      )}
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -64,7 +115,10 @@ export function AppSidebar() {
               {integrations.map((it) => (
                 <SidebarMenuItem key={it.url}>
                   <SidebarMenuButton asChild isActive={path.startsWith(it.url)}>
-                    <Link to={it.url}><it.icon className="h-4 w-4" />{!collapsed && <span>{it.title}</span>}</Link>
+                    <Link to={it.url}>
+                      <it.icon className="h-4 w-4" />
+                      {!collapsed && <span>{it.title}</span>}
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -75,8 +129,15 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={async () => { lockFinanceSession(); await supabase.auth.signOut(); window.location.href = "/auth"; }}>
-              <LogOut className="h-4 w-4" />{!collapsed && <span>Sign out</span>}
+            <SidebarMenuButton
+              onClick={async () => {
+                lockFinanceSession();
+                await supabase.auth.signOut();
+                window.location.href = "/auth";
+              }}
+            >
+              <LogOut className="h-4 w-4" />
+              {!collapsed && <span>Sign out</span>}
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

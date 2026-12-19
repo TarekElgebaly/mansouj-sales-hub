@@ -114,6 +114,21 @@
             "timeoutMs": 240000
           }
         }
+      },
+      {
+        "id": "node-6",
+        "label": "Customer Growth history & metrics",
+        "step": {
+          "stepId": "customer-growth",
+          "description": "Reads orders Shopify changed since the last checkpoint into the slim customer-history copy (ids, contact, totals, items) and rebuilds customer retention metrics.\n- Read-only: never changes orders, statuses, costs, collections, cash or anything in Shopify.\n- The first runs walk the full Shopify history in time-boxed pieces and continue where they stopped.\n- Sends no customer messages.\nNever fails the order sync.",
+          "executionPolicy": {
+            "maxAttempts": 1,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 500,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 240000
+          }
+        }
       }
     ],
     "edges": [
@@ -140,6 +155,11 @@
       {
         "source": "node-4",
         "target": "node-5",
+        "order": {}
+      },
+      {
+        "source": "node-5",
+        "target": "node-6",
         "order": {}
       }
     ],

@@ -120,3 +120,14 @@ export function runBostaCollectionsStep(): Promise<StepResult> {
     return { ok: true, result: await runBostaCollectionsSync(db) };
   });
 }
+
+/**
+ * Customer Growth: reads changed Shopify orders into the slim history copy and refreshes customer
+ * metrics. Read-only towards orders and finance; never throws.
+ */
+export function runCustomerGrowthStep(): Promise<StepResult> {
+  return guardedStep("customer_growth", 300, async (db) => {
+    const { runCustomerGrowthSync } = await import("@/lib/growth-sync.server");
+    return await runCustomerGrowthSync(db, { maxMs: 120_000 });
+  });
+}
